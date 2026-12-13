@@ -24,19 +24,37 @@ This takes about 15 minutes, and everything is free. When you're done, the app r
 
 On your phone, open the site and use **Add to Home Screen** (Safari: Share button, Chrome: ⋮ menu). It will then open like an app.
 
-## Part 3 (optional): Upload clips to Google Drive from the app (free, 6 min)
+## Part 3: Connect Google (Drive clips, YouTube uploads, Analytics, all free, about 8 min)
 
-Every Short in the app has a **Clips and raw videos** section. You can always paste links there. Once you finish this part, an **Upload clips** button also appears, and it sends files from your phone or computer straight into one Google Drive folder called *Shorts raw clips*. Uploads count against your free 15 GB of Google storage. Files are named like `Day 03 Short 2 - clip.mp4`, so there's one folder and no sorting by hand.
+One Google Cloud project switches on three things in the app:
+- **Upload clips**: sends raw clips straight into one Drive folder called *Shorts raw clips*. Files get auto-named like `Day 03 Short 2 - clip.mp4`.
+- **Upload final video**: sends a finished Short to your YouTube channel, scheduled for that slot's posting time.
+- **Analytics tab**: shows channel views, watch hours, subscribers, stats for each Short, and which posting hour works best.
 
-1. Go to https://console.cloud.google.com and sign in with the Google account whose Drive you want to use.
-2. Create a project: open the project picker at the top, click **New project**, name it `Shorts command center`, and click **Create**. Then select that project.
-3. Go to **APIs & Services → Library**, search for **Google Drive API**, and click **Enable**.
+1. Go to https://console.cloud.google.com and sign in with the Google account that owns your YouTube channel and Drive.
+2. Open the project picker at the top, click **New project**, name it `Shorts command center`, and click **Create**. Then select that project.
+3. Go to **APIs & Services → Library** and **Enable** each of these: **Google Drive API**, **YouTube Data API v3**, and **YouTube Analytics API**.
 4. Go to **Google Auth Platform** (or **APIs & Services → OAuth consent screen**) and click **Get started**:
    - App name: `Shorts command center`. Support email: your email.
    - Audience: **External**.
-   - Contact email: your email. Agree to the terms and click **Create**.
-5. In **Audience**, under **Test users**, click **Add users** and add your own Gmail address.
-6. In **Clients**, click **Create client**, choose application type **Web application**, and under **Authorized JavaScript origins** add `https://bmuxammadbilol-byte.github.io`. Then click **Create**.
-7. Copy the **Client ID** (ends in `.apps.googleusercontent.com`) and put it in `config.js` as `googleClientId`, or send it to Claude.
+   - Contact email: your email. Agree and click **Create**.
+5. In **Audience → Test users**, click **Add users** and add your own Gmail address. Keep the app in "Testing".
+6. In **Clients**, click **Create client**, choose **Web application**, and under **Authorized JavaScript origins** add `https://bmuxammadbilol-byte.github.io`. Click **Create**.
+7. Copy the **Client ID** (ends in `.apps.googleusercontent.com`) and send it to Claude, or paste it into `config.js` as `googleClientId`.
 
-The first time you upload, the app asks you to **Connect Google Drive**. Google will warn that the app isn't verified. That's expected for your own private app, so click **Continue**. The app can only see files it uploaded itself, never the rest of your Drive.
+The first time you tap **Connect Google**, Google warns that the app isn't verified. That's expected for your own private app: click **Continue** and allow access. Drive access is limited to files the app uploaded itself.
+
+### YouTube's "locked private" rule (read this)
+
+Google keeps every video uploaded by a new, unaudited API project **private**, even if it's scheduled to go public. To lift that, apply for Google's free YouTube API audit with the **YouTube API Services – Audit and Quota Extension form** (https://support.google.com/youtube/contact/yt_api_form). Describe the app as a personal tool that uploads and schedules your own channel's Shorts and shows your own analytics. Google doesn't say how long the review takes, so apply now.
+
+Until the audit is approved:
+- The app still uploads each Short with its title, description and scheduled time.
+- After it uploads, tap **Open in YouTube Studio** on that Short and set the visibility or schedule there. It takes one tap per video.
+- If Studio shows the video as locked, you can instead upload in the YouTube app and paste the link into that Short's **Paste a YouTube link** box. Analytics and the best-time chart work the same either way.
+
+Limits: YouTube allows 100 uploads a day per project, and the sprint only needs 3.
+
+### Posting schedule
+
+By default the app staggers posts to find your best time. Day 1 posts at 00:00, 08:00 and 16:00 (Istanbul time), and each day every time moves 1 hour later, so Day 2 is 01:00, 09:00 and 17:00. After 8 days every hour of the day has been tried once, and the Analytics tab shows which hour gets the most views. You can change the start hour and daily shift at the bottom of the Calendar, or set any single Short's time in its YouTube section.

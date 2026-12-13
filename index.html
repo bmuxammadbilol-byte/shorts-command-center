@@ -107,6 +107,29 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .up progress{width:100%;height:8px}
 .fbtn{position:relative;overflow:hidden}
 .fbtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.kpi b{display:block;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:32px;line-height:1.1}
+.kpi span{font-size:13px;color:var(--mute)}
+.chart{display:flex;align-items:flex-end;gap:2px;height:140px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 10px 8px}
+.chart i{flex:1;background:var(--red);border-radius:3px 3px 0 0;min-height:2px}
+.chart i:hover{background:var(--gold)}
+.axis{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+.vt{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;font-size:14px}
+.vt th,.vt td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right}
+.vt th:first-child,.vt td:first-child{text-align:left}
+.vt td a{color:var(--ink);font-weight:600}
+.vt tr.top td{background:color-mix(in srgb,var(--gold) 18%,var(--card))}
+.vlist{display:grid;gap:8px}
+.vrow{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;gap:2px}
+.vrow.top{background:color-mix(in srgb,var(--gold) 18%,var(--card))}
+.vrow a{color:var(--ink);font-weight:700}
+.vrow small{color:var(--mute)}
+.vs{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--mute)}
+.vs b{color:var(--ink)}
+.fbtn{font-size:16px!important;display:inline-flex;align-items:center;color:#fff!important}
+.yt{display:grid;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px}
+.yt a{color:var(--ink);font-weight:600}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
@@ -129,6 +152,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 <nav><div class="wrap">
  <a href="#today" data-v="today">Today</a>
  <a href="#calendar" data-v="calendar">Calendar</a>
+ <a href="#stats" data-v="stats">Analytics</a>
 </div></nav>
 <main><div class="wrap">
  <div class="note" id="status">Loading your sprint…</div>
@@ -145,7 +169,14 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
   <h2 class="big">30 days, 90 Shorts</h2>
   <p class="lead">Tap any slot to plan or update that Short.</p>
   <div class="days" id="days"></div>
+  <div class="vc" style="margin-top:16px" id="timesBox">
+   <h3>Posting schedule (Istanbul time)</h3>
+   <p class="hook" style="margin:0">3 Shorts every 8 hours, and each day every time moves later by the daily shift. Day 1 starts at the start hour. You can still change any single Short's time.</p>
+   <div class="slots" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label>Day 1 start hour<input type="number" min="0" max="23" id="sStart" inputmode="numeric"></label><label>Daily shift (hours)<input type="number" min="0" max="23" id="sShift" inputmode="numeric"></label></div>
+   <p class="hook" id="sPreview" style="margin:0"></p>
+  </div>
  </section>
+ <section id="v-stats" class="hidden"></section>
 </div></main>
 
 <dialog id="ed"><div class="dh"><b id="edT"></b><div class="row"><span class="saving" id="edS"></span><button class="x" id="edX" aria-label="Close">×</button></div></div>
@@ -217,9 +248,9 @@ function renderHead(){
 // ---------- today ----------
 function card(d,s){
  const id=sid(d,s),v=vid(id),st=stageOf(v);
- if(st<0)return `<div class="vc"><div class="hd"><span class="no">Short ${s}</span></div><div class="empty">Empty slot<div class="row" style="justify-content:center;margin-top:10px"><button class="btn p" data-open="${id}">Plan this Short</button></div></div></div>`;
+ if(st<0)return `<div class="vc"><div class="hd"><span class="no">Short ${s} · posts at ${timeLabel(d,s)}</span></div><div class="empty">Empty slot<div class="row" style="justify-content:center;margin-top:10px"><button class="btn p" data-open="${id}">Plan this Short</button></div></div></div>`;
  const next=st<4?`<button class="btn ${st===3?"g":"p"}" data-adv="${id}">${st===3?"Mark posted":"Next: "+STAGES[st+1]}</button>`:`<span class="pill" style="--c:var(--s4)"><i></i>Posted. Nice work.</span>`;
- return `<div class="vc" style="--c:${SC[st]}"><div class="hd"><span class="no">Short ${s} · ${esc(LONG[st])}</span></div>
+ return `<div class="vc" style="--c:${SC[st]}"><div class="hd"><span class="no">Short ${s} · ${timeLabel(d,s)} · ${esc(LONG[st])}</span></div>
  <h3>${esc(v.title||v.topic)}</h3>${v.hook?`<p class="hook">“${esc(v.hook)}”</p>`:""}
  <div class="steps">${STAGES.map((n,i)=>`<button class="${i<=st?"on":""}" style="--c:${SC[st]}" data-set="${id}:${i}" aria-pressed="${i===st}">${n}</button>`).join("")}</div>
  <div class="row">${next}<button class="btn" data-open="${id}">Open</button></div></div>`;
@@ -243,8 +274,8 @@ function renderToday(){
 // ---------- calendar ----------
 function chip(d,s){
  const id=sid(d,s),v=vid(id),st=stageOf(v);
- if(st<0)return `<button class="chip e" data-open="${id}" data-slot="${id}"><span class="t">+ Empty</span><span class="s">Short ${s}</span></button>`;
- return `<button class="chip" style="--c:${SC[st]}" data-open="${id}" data-slot="${id}"><span class="t">${esc(v.title||v.topic)}</span><span class="s">${STAGES[st]}</span></button>`;
+ if(st<0)return `<button class="chip e" data-open="${id}" data-slot="${id}"><span class="t">+ Empty</span><span class="s">${timeLabel(d,s)}</span></button>`;
+ return `<button class="chip" style="--c:${SC[st]}" data-open="${id}" data-slot="${id}"><span class="t">${esc(v.title||v.topic)}</span><span class="s">${timeLabel(d,s)} · ${STAGES[st]}</span></button>`;
 }
 function renderCal(){
  const t=todayIdx(),s=stats();
@@ -255,7 +286,7 @@ function renderCal(){
 // ---------- editor ----------
 function openEd(id){
  curEd=id;const v=ensure(id),d=v.day,st=stageOf(v)<0?0:v.stage|0;
- $("edT").textContent=`Day ${d} · Short ${v.slot} · ${fmt(dateOf(d))}`;$("edS").textContent="";
+ $("edT").textContent=`Day ${d} · Short ${v.slot} · ${fmt(dateOf(d))} · ${timeLabel(d,v.slot)}`;$("edS").textContent="";
  $("edB").innerHTML=`<div class="steps" id="edSt">${STAGES.map((n,i)=>`<button type="button" data-es="${i}" class="${i<=st?"on":""}" style="--c:${SC[st]}">${n}</button>`).join("")}</div>
  <label>Ranking topic<input id="fTopic" maxlength="140" placeholder="Top 5 funniest cat fails"></label>
  <label>Title (what viewers see)<input id="fTitle" maxlength="100" placeholder="Top 5 cat fails that broke the internet"></label>
@@ -267,10 +298,11 @@ function openEd(id){
  <div class="up" id="upState"></div>
  <div class="row" style="margin-top:6px"><span id="upWrap" style="display:contents"></span>
  <input id="clipUrl" type="url" placeholder="Or paste a link (Drive, YouTube, TikTok…)" style="flex:1 1 200px"><button class="btn" type="button" id="clipAdd">Add link</button></div></div>
+ <div id="ytBox"></div>
  <label>Notes (sound effects, music, ideas)<textarea id="fNotes" maxlength="2000"></textarea></label>
  <div class="row"><button class="btn" type="button" id="edCopy">Copy brief</button><button class="btn ghost" type="button" id="edClear">Clear slot</button></div>
  <button class="btn p" type="button" id="edDone">Done</button>`;
- renderClips();renderUp();
+ renderClips();renderUp();renderYT();
  $("fTopic").value=v.topic||"";$("fTitle").value=v.title||"";$("fHook").value=v.hook||"";$("fNotes").value=v.notes||"";
  document.querySelectorAll("#edB [data-it]").forEach(el=>{el.value=(v.items[+el.dataset.it]||{})[el.dataset.k]||""});
  $("ed").showModal();
@@ -286,13 +318,18 @@ $("ed").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||!curEd)return;const id=curEd,v=V[id];
  if(b.dataset.es){setStage(id,+b.dataset.es);const st=v.stage;document.querySelectorAll("#edSt button").forEach((x,i)=>{x.classList.toggle("on",i<=st);x.style.setProperty("--c",SC[st])})}
  else if(b.id==="edDone"||b.id==="edX")closeEd();
- else if(b.id==="gdConnect"){gdToken().then(()=>{renderUp();toast("Drive connected. Now pick your clips.")},e=>toast("Drive not connected: "+e.message))}
+ else if(b.id==="gdConnect"){gdToken().then(()=>{renderUp();renderYT();toast("Google connected")},e=>toast("Google not connected: "+e.message))}
+ else if(b.id==="ytLink"){const m=$("ytId").value.trim().match(/(?:shorts\/|v=|youtu\.be\/|^)([\w-]{11})(?:[?&#\/]|$)/);if(!m){toast("Paste a YouTube link or video ID");return}v.yt={...(v.yt||{}),id:m[1],linkedAt:new Date().toISOString()};saveVideo(id,true);renderYT();toast("Video linked")}
+ else if(b.id==="ytReset"){v.publishAt="";saveVideo(id,true);renderYT();render()}
+ else if(b.id==="ytUnlink"){if(b.dataset.sure){delete v.yt;saveVideo(id,true);renderYT()}else{b.dataset.sure=1;b.textContent="Tap to confirm"}}
  else if(b.id==="clipAdd"){const u=$("clipUrl").value.trim();if(!/^https:\/\//.test(u)){toast("Paste a link that starts with https://");return}addClip(id,{name:u.replace(/^https:\/\/(www\.)?/,"").slice(0,60),url:u});$("clipUrl").value=""}
  else if(b.dataset.rmclip){if(b.dataset.sure){v.clips.splice(+b.dataset.rmclip,1);saveVideo(id,true);renderClips()}else{b.dataset.sure=1;b.textContent="Remove?";b.style.minWidth="80px"}}
  else if(b.id==="edCopy"){const txt=brief(v);navigator.clipboard.writeText(txt).then(()=>toast("Brief copied"),()=>toast("Copy blocked by the browser"))}
  else if(b.id==="edClear"){if(b.dataset.sure){clearSlot(id);toast("Slot cleared")}else{b.dataset.sure=1;b.textContent="Tap again to clear"}}
 });
-$("ed").addEventListener("change",e=>{if(e.target.id==="upFile"&&curEd&&e.target.files.length){const fs=[...e.target.files];e.target.value="";startUpload(curEd,fs)}});
+$("ed").addEventListener("change",e=>{
+ if(e.target.id==="ytWhen"&&curEd){const v=V[curEd];v.publishAt=e.target.value?new Date(e.target.value+":00+03:00").toISOString():"";saveVideo(curEd,true);renderYT();render();return}
+ if(e.target.id==="ytFile"&&curEd&&e.target.files.length){const f=e.target.files[0];e.target.value="";ytUpload(curEd,f);return}if(e.target.id==="upFile"&&curEd&&e.target.files.length){const fs=[...e.target.files];e.target.value="";startUpload(curEd,fs)}});
 $("ed").addEventListener("cancel",e=>{e.preventDefault();closeEd()});
 function clearSlot(id){clearTimeout(timers[id]);delete V[id];persist("videos",id,null);curEd=null;$("ed").close();render()}
 function brief(v){return `${v.title||v.topic}\nTopic: ${v.topic}\nHook: ${v.hook}\n`+[4,3,2,1,0].map(i=>`#${i+1} ${v.items[i].name}${v.items[i].label?" — "+v.items[i].label:""}`).join("\n")+(v.notes?`\nNotes: ${v.notes}`:"")+(Array.isArray(v.clips)&&v.clips.length?"\nClips:\n"+v.clips.map(c=>c.url).join("\n"):"")}
@@ -300,23 +337,24 @@ function brief(v){return `${v.title||v.topic}\nTopic: ${v.topic}\nHook: ${v.hook
 // ---------- clips ----------
 function renderUp(){
  if(!curEd||!$("upWrap"))return;
- $("upWrap").innerHTML=!GD.on?"":GD.token&&Date.now()<GD.exp-60000?`<label class="btn p fbtn">Upload clips<input type="file" id="upFile" accept="video/*,image/*" multiple></label>`:`<button class="btn p" type="button" id="gdConnect">Connect Google Drive</button>`;
+ $("upWrap").innerHTML=!GD.on?"":GD.token&&Date.now()<GD.exp-60000?`<label class="btn p fbtn">Upload clips<input type="file" id="upFile" accept="video/*,image/*" multiple></label>`:`<button class="btn p" type="button" id="gdConnect">Connect Google</button>`;
 }
 function renderClips(){
  if(!curEd)return;const v=V[curEd],c=Array.isArray(v.clips)?v.clips:[];
  $("clipList").innerHTML=c.length?c.map((x,i)=>`<div class="clip">${/^https:\/\//.test(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name||x.url)}</a>`:`<span>${esc(x.name)}</span>`}<button type="button" data-rmclip="${i}" aria-label="Remove clip">×</button></div>`).join(""):`<div class="up">No clips yet.</div>`;
 }
 function addClip(id,clip){const v=ensure(id);v.clips=(Array.isArray(v.clips)?v.clips:[]).concat([clip]);saveVideo(id,true);if(curEd===id)renderClips();render()}
+const G_SCOPES="https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly";
 const GD={on:false,token:null,exp:0,folder:null,client:null};
 function gdInit(){
  const cfg=window.SHORTS_CONFIG||{};
  if(!cfg.googleClientId||/YOUR/.test(cfg.googleClientId)||window.claude)return;
- loadScript("https://accounts.google.com/gsi/client").then(()=>{GD.on=true;GD.cfg=cfg}).catch(()=>{});
+ loadScript("https://accounts.google.com/gsi/client").then(()=>{GD.on=true;GD.cfg=cfg;if(curEd){renderUp();renderYT()}renderStats()}).catch(()=>{});
 }
 function gdToken(){
  return new Promise((ok,no)=>{
   if(GD.token&&Date.now()<GD.exp-60000)return ok(GD.token);
-  const tc=google.accounts.oauth2.initTokenClient({client_id:GD.cfg.googleClientId,scope:"https://www.googleapis.com/auth/drive.file",
+  const tc=google.accounts.oauth2.initTokenClient({client_id:GD.cfg.googleClientId,scope:G_SCOPES,
    callback:r=>{if(r.error)return no(new Error(r.error));GD.token=r.access_token;GD.exp=Date.now()+r.expires_in*1000;ok(GD.token)},
    error_callback:e=>no(new Error(e&&e.type||"Google sign-in closed"))});
   tc.requestAccessToken();
@@ -355,6 +393,117 @@ async function startUpload(id,files){
  upBusy=false;renderUp();
 }
 
+// ---------- YouTube ----------
+const SETTINGS=()=>Object.assign({start:0,shift:1},V.settings||{});
+const TZ_OFF=3; // Istanbul is UTC+3 all year
+function slotHour(day,slot){const s=SETTINGS();return (((+s.start||0)+((day-1)*(+s.shift||0))+(slot-1)*8)%24+24)%24}
+function schedFor(day,slot){const h=slotHour(day,slot);return new Date(Date.UTC(2026,11,24+day,h-TZ_OFF,0,0))}
+const istHour=d=>(d.getUTCHours()+TZ_OFF)%24;
+const hh=h=>pad(h)+":00";
+const istDT=d=>{const x=new Date(d.getTime()+TZ_OFF*36e5);return x.getUTCFullYear()+"-"+pad(x.getUTCMonth()+1)+"-"+pad(x.getUTCDate())+"T"+pad(x.getUTCHours())+":"+pad(x.getUTCMinutes())};
+const localDT=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes());
+function whenFor(v){return v.publishAt?new Date(v.publishAt):schedFor(v.day,v.slot)}
+function timeLabel(d,s){const v=vid(sid(d,s));const w=v?whenFor(v):schedFor(d,s);return pad(istHour(w))+":"+pad(w.getUTCMinutes())}
+function tokOk(){return GD.token&&Date.now()<GD.exp-60000}
+function renderYT(){
+ const box=$("ytBox");if(!box||!curEd)return;const v=V[curEd];
+ if(!GD.on){box.innerHTML="";return}
+ const y=v.yt,when=whenFor(v);
+ let html=`<div class="yt"><div style="font-size:13px;font-weight:600;color:var(--mute)">YouTube</div>
+ <label>Publish at (Istanbul time)<input type="datetime-local" id="ytWhen" value="${istDT(when)}"></label>${v.publishAt?`<button class="btn ghost" type="button" id="ytReset">Back to schedule (${hh(slotHour(v.day,v.slot))})</button>`:""}`;
+ if(y&&y.id){html+=`<div>${y.uploadedAt?"Uploaded":"Linked"}: <a href="https://www.youtube.com/shorts/${esc(y.id)}" target="_blank" rel="noopener">youtube.com/shorts/${esc(y.id)}</a>${y.publishAt?` · scheduled for ${esc(new Date(y.publishAt).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))}`:""}</div>
+  <div class="row"><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://studio.youtube.com/video/${esc(y.id)}/edit" target="_blank" rel="noopener">Open in YouTube Studio</a><button class="btn ghost" type="button" id="ytUnlink">Unlink</button></div>`}
+ else{html+=tokOk()?`<div class="row"><label class="btn p fbtn">Upload final video<input type="file" id="ytFile" accept="video/*"></label></div>`:`<div class="row"><button class="btn p" type="button" id="gdConnect">Connect Google</button></div>`;
+  html+=`<div class="row"><input id="ytId" placeholder="Or paste a YouTube link you posted" style="flex:1 1 200px"><button class="btn" type="button" id="ytLink">Link</button></div>`}
+ html+=`<div class="up" id="ytState"></div></div>`;box.innerHTML=html;
+}
+let ytBusy=false;
+async function ytUpload(id,file){
+ if(ytBusy){toast("A YouTube upload is already running");return}ytBusy=true;
+ const v=ensure(id),st=m=>{if(curEd===id&&$("ytState"))$("ytState").innerHTML=m};
+ try{
+  const t=await gdToken();
+  const when=whenFor(v),future=when.getTime()>Date.now()+15*60000;
+  const title=(v.title||v.topic||`Top 5 – Day ${v.day}`).slice(0,100);
+  const desc=[v.hook,"",...[4,3,2,1,0].map(i=>v.items[i]&&v.items[i].name?`#${i+1} ${v.items[i].name}`:"").filter(Boolean),"","#shorts"].join("\n").replace(/[<>]/g,"");
+  const meta={snippet:{title,description:desc,categoryId:"23",tags:["shorts","top 5","funny"]},status:{privacyStatus:future?"private":"public",selfDeclaredMadeForKids:false,...(future?{publishAt:when.toISOString()}:{})}};
+  st("Starting upload…");
+  const init=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",{method:"POST",
+   headers:{Authorization:"Bearer "+t,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":file.type||"video/*","X-Upload-Content-Length":String(file.size)},body:JSON.stringify(meta)});
+  const loc=init.headers.get("Location");
+  if(!init.ok||!loc){let msg="";try{msg=(await init.json()).error.message}catch(e){}throw new Error(msg||"YouTube refused the upload ("+init.status+")")}
+  const res=await new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open("PUT",loc);x.setRequestHeader("Content-Type",file.type||"video/*");
+   x.upload.onprogress=e=>{if(e.lengthComputable){const pc=Math.round(e.loaded/e.total*100);st(`Uploading to YouTube… ${pc}%<progress max="100" value="${pc}"></progress>`)}};
+   x.onload=()=>x.status<300?ok(JSON.parse(x.responseText)):no(new Error("Upload failed ("+x.status+")"));x.onerror=()=>no(new Error("Upload interrupted"));x.send(file)});
+  v.yt={id:res.id,uploadedAt:new Date().toISOString(),...(future?{publishAt:when.toISOString()}:{})};
+  if((v.stage|0)<3)v.stage=3;
+  saveVideo(id,true);render();if(curEd===id)renderYT();
+  st(future?"Uploaded and scheduled. Check it in YouTube Studio: if it shows as locked private, set the schedule there (see Analytics tab tips).":"Uploaded.");
+  toast("Uploaded to YouTube");
+ }catch(e){st("Upload stopped: "+esc(e.message));toast("YouTube upload stopped")}
+ ytBusy=false;
+}
+
+// ---------- analytics ----------
+const A={data:null,busy:false,err:""};
+const nf=n=>n==null?"–":Number(n).toLocaleString(undefined,{maximumFractionDigits:1});
+async function gget(url,t){const r=await fetch(url,{headers:{Authorization:"Bearer "+t}});const j=await r.json();if(!r.ok)throw new Error(j.error&&j.error.message||("Request failed "+r.status));return j}
+async function loadStats(){
+ if(A.busy)return;A.busy=true;A.err="";renderStats();
+ try{
+  const t=await gdToken();
+  const end=new Date(),start=new Date(Date.now()-27*864e5);const ds=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  const ch=await gget("https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true",t);
+  const c=ch.items&&ch.items[0];
+  const base=`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=${ds(start)}&endDate=${ds(end)}`;
+  const daily=await gget(base+"&metrics=views,estimatedMinutesWatched,subscribersGained,subscribersLost,likes&dimensions=day&sort=day",t);
+  const ids=[];for(let d=1;d<=DAYS;d++)for(let s=1;s<=3;s++){const v=vid(sid(d,s));if(v&&v.yt&&v.yt.id)ids.push([sid(d,s),v.yt.id])}
+  let vids={};
+  for(let i=0;i<ids.length;i+=50){const chunk=ids.slice(i,i+50);const r=await gget("https://www.googleapis.com/youtube/v3/videos?part=statistics,status,snippet&id="+chunk.map(x=>x[1]).join(","),t);for(const it of r.items||[])vids[it.id]=it}
+  let per={};
+  if(ids.length){try{const r=await gget(`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=2026-12-01&endDate=${ds(end)}&metrics=views,averageViewPercentage,subscribersGained&dimensions=video&filters=video==${ids.map(x=>x[1]).join(",")}`,t);for(const row of r.rows||[])per[row[0]]={avgPct:row[2],subs:row[3]}}catch(e){}}
+  // auto-mark posted
+  for(const [slot,yid] of ids){const it=vids[yid];const v=V[slot];if(it&&it.status&&it.status.privacyStatus==="public"&&(v.stage|0)<4){v.stage=4;v.postedAt=v.postedAt||it.snippet.publishedAt;saveVideo(slot,true)}}
+  A.data={c,daily,ids,vids,per,at:new Date()};render();
+ }catch(e){A.err=e.message}
+ A.busy=false;renderStats();
+}
+function renderStats(){
+ const el=$("v-stats");if(!el)return;
+ if(window.claude){el.innerHTML=`<h2 class="big">Analytics</h2><p class="lead">Channel analytics work on the website version of the app.</p>`;return}
+ if(!GD.on){el.innerHTML=`<h2 class="big">Analytics</h2><p class="lead">Add your Google Client ID to config.js to see your channel stats here (SETUP.md, part 3).</p>`;return}
+ let h=`<h2 class="big">Analytics</h2><p class="lead">Last 28 days on your channel, plus every sprint Short with a YouTube video. ${A.data?"Updated "+A.data.at.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})+".":""}</p>
+ <div class="row">${tokOk()?`<button class="btn p" id="stRefresh"${A.busy?" disabled":""}>${A.busy?"Loading…":"Refresh stats"}</button>`:`<button class="btn p" id="stConnect">Connect Google</button>`}</div>`;
+ if(A.err)h+=`<p class="note" style="margin-top:12px">Couldn't load stats: ${esc(A.err)}</p>`;
+ const D=A.data;
+ if(D){
+  const rows=D.daily.rows||[];const sum=i=>rows.reduce((a,r)=>a+(r[i]||0),0);
+  const st=D.c&&D.c.statistics||{};
+  h+=`<div class="kpis"><div class="kpi"><b>${nf(sum(1))}</b><span>views, 28 days</span></div><div class="kpi"><b>${nf(sum(2)/60)}</b><span>watch hours, 28 days</span></div><div class="kpi"><b>${sum(3)-sum(4)>=0?"+":""}${nf(sum(3)-sum(4))}</b><span>net subscribers, 28 days</span></div><div class="kpi"><b>${st.hiddenSubscriberCount?"hidden":nf(st.subscriberCount)}</b><span>subscribers now</span></div></div>`;
+  const mx=Math.max(1,...rows.map(r=>r[1]));
+  h+=rows.length?`<div class="chart" aria-label="Daily views">${rows.map(r=>`<i style="height:${r[1]/mx*100}%" title="${esc(r[0])}: ${nf(r[1])} views"></i>`).join("")}</div><div class="axis"><span>${esc(rows[0][0])}</span><span>Daily views</span><span>${esc(rows[rows.length-1][0])}</span></div>`:`<p class="lead">No daily data yet. YouTube Analytics can lag 1–2 days.</p>`;
+  const list=D.ids.map(([slot,yid])=>{const it=D.vids[yid]||{},s=it.statistics||{},p=D.per[yid]||{},v=V[slot]||{};return{slot,yid,title:v.title||v.topic||yid,views:+s.viewCount||0,likes:+s.likeCount||0,comments:+s.commentCount||0,avg:p.avgPct,subs:p.subs,status:it.status&&it.status.privacyStatus}}).sort((a,b)=>b.views-a.views);
+  // views by posting hour (Istanbul)
+  const byH={};for(const x of list){const v=V[x.slot]||{},it=D.vids[x.yid]||{};const pub=(it.snippet&&it.snippet.publishedAt)||(v.yt&&v.yt.publishAt)||v.postedAt;if(!pub||!x.views&&x.status!=="public")continue;const hr=istHour(new Date(pub));(byH[hr]=byH[hr]||[]).push(x.views)}
+  const hrs=Object.keys(byH).map(Number).sort((a,b)=>a-b).map(hr=>({hr,n:byH[hr].length,avg:byH[hr].reduce((a,b)=>a+b,0)/byH[hr].length}));
+  if(hrs.length){const mxh=Math.max(1,...hrs.map(x=>x.avg)),best=hrs.reduce((a,b)=>b.avg>a.avg?b:a);
+   h+=`<h2 class="big" style="font-size:24px;margin-top:22px">Best time to post</h2><p class="lead">Average views per Short by the hour it went live (Istanbul time). So far <b>${hh(best.hr)}</b> works best with ${nf(best.avg)} average views. Every hour gets tested once the schedule has rotated through all 8 starting points, around Day 8.</p>
+   <div style="display:grid;gap:6px">${hrs.map(x=>`<div style="display:grid;grid-template-columns:52px minmax(0,1fr) 90px;gap:8px;align-items:center;font-size:14px"><b>${hh(x.hr)}</b><div style="background:var(--se);border-radius:6px;height:18px;overflow:hidden"><div style="height:100%;width:${x.avg/mxh*100}%;background:${x===best?"var(--gold)":"var(--red)"}"></div></div><span style="text-align:right">${nf(x.avg)} <small style="color:var(--mute)">(${x.n})</small></span></div>`).join("")}</div>`}
+  h+=`<h2 class="big" style="font-size:24px;margin-top:22px">Sprint Shorts</h2>`;
+  h+=list.length?`<div class="vlist">${list.map((x,i)=>`<div class="vrow${i===0&&x.views?" top":""}"><a href="https://www.youtube.com/shorts/${esc(x.yid)}" target="_blank" rel="noopener">${esc(x.title)}</a><small>Day ${+x.slot.slice(1,3)} · ${esc(x.status||"")}</small><div class="vs"><span><b>${nf(x.views)}</b> views</span><span><b>${nf(x.likes)}</b> likes</span><span><b>${nf(x.comments)}</b> comments</span><span><b>${x.avg==null?"–":nf(x.avg)+"%"}</b> avg viewed</span><span><b>${x.subs==null?"–":nf(x.subs)}</b> subs</span></div></div>`).join("")}</div>`:`<p class="lead">No Shorts linked yet. Upload a final video from a Short, or paste its YouTube link there.</p>`;
+ }
+ h+=`<details class="note" style="margin-top:16px"><summary>If YouTube locks uploads as private</summary><p>Google keeps videos uploaded by new, unaudited apps private until the app passes a free YouTube API audit. If an upload shows "Locked (private)" in Studio, tap "Open in YouTube Studio" on that Short and set its schedule there. To remove the lock, apply for the free audit with Google's YouTube API Services form.</p></details>`;
+ el.innerHTML=h;
+}
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+ if(b.id==="stRefresh")loadStats();
+ if(b.id==="stConnect")gdToken().then(()=>{renderStats();loadStats()},er=>toast("Google not connected: "+er.message));
+});
+// default times
+function renderTimes(){const s=SETTINGS();if($("sStart")&&document.activeElement!==$("sStart"))$("sStart").value=s.start;if($("sShift")&&document.activeElement!==$("sShift"))$("sShift").value=s.shift;
+ if($("sPreview"))$("sPreview").textContent=[1,2,3].map(d=>`Day ${d}: ${[1,2,3].map(x=>hh(slotHour(d,x))).join(", ")}`).join(" · ")}
+document.addEventListener("change",e=>{const k={sStart:"start",sShift:"shift"}[e.target.id];if(!k)return;const n=Math.max(0,Math.min(23,parseInt(e.target.value,10)||0));const s=SETTINGS();s[k]=n;V.settings=s;persist("videos","settings",JSON.parse(JSON.stringify(s)));render()});
+
 function setStage(id,st){
  const v=ensure(id),was=v.stage|0;v.stage=st;if(st===4&&!v.postedAt)v.postedAt=new Date().toISOString();if(st<4)delete v.postedAt;
  saveVideo(id,true);render();
@@ -369,13 +518,14 @@ document.addEventListener("click",e=>{
  else if(b.dataset.set){const[id,i]=b.dataset.set.split(":");setStage(id,+i)}
 });
 // ---------- routing ----------
-function route(){const v=["today","calendar"].includes(location.hash.slice(1))?location.hash.slice(1):"today";
- for(const k of ["today","calendar"])$("v-"+k).classList.toggle("hidden",k!==v);
+function route(){const v=["today","calendar","stats"].includes(location.hash.slice(1))?location.hash.slice(1):"today";
+ for(const k of ["today","calendar","stats"])$("v-"+k).classList.toggle("hidden",k!==v);
  document.querySelectorAll("nav a").forEach(a=>{if(a.dataset.v===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+ if(v==="stats"&&!A.data&&tokOk())loadStats();
  if(v==="calendar"){const t=todayIdx();const el=$("day-"+t);if(el&&!route.done){route.done=1;setTimeout(()=>el.scrollIntoView({block:"center"}),50)}}}
 addEventListener("hashchange",route);
 
-function render(){renderHead();renderToday();renderCal()}
+function render(){renderHead();renderToday();renderCal();renderTimes();renderStats()}
 
 // ---------- fx ----------
 let tt;function toast(m){const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),2600)}
@@ -396,7 +546,7 @@ function apply(rows){ // rows: [[id,data]]
  render();
 }
 const say=t=>{$("status").textContent=t;$("status").hidden=!t};
-const showApp=on=>{for(const el of [$("v-today"),$("v-calendar"),document.querySelector("nav")])el.style.display=on?"":"none";$("login").classList.toggle("hidden",on);if(on)route()};
+const showApp=on=>{for(const el of [$("v-today"),$("v-calendar"),$("v-stats"),document.querySelector("nav")])el.style.display=on?"":"none";$("login").classList.toggle("hidden",on);if(on)route()};
 
 async function useClaude(){
  const cdb=await claude.use("db");
