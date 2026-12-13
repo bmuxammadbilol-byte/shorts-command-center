@@ -1,0 +1,13 @@
+// Paste your Supabase project's URL and publishable (anon) key here.
+// Find both in Supabase: Project Settings → API (or the "Connect" button).
+// The publishable key is safe to put on a public website: row level security
+// in supabase/setup.sql makes sure each signed-in user only sees their own data.
+window.SHORTS_CONFIG = {
+  supabaseUrl: "YOUR_SUPABASE_URL",
+  supabaseKey: "YOUR_SUPABASE_PUBLISHABLE_KEY"
+};
+
+// Optional: lets you upload clips straight to one Google Drive folder from the app.
+// Paste your Google OAuth Client ID here (see SETUP.md, part 3). Leave as is to skip.
+window.SHORTS_CONFIG.googleClientId = "YOUR_GOOGLE_CLIENT_ID";
+window.SHORTS_CONFIG.driveFolderName = "Shorts raw clips";

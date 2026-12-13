@@ -95,6 +95,18 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .hidden{display:none!important}
 .saving{font-size:12px;color:var(--mute)}
 @media(max-width:480px){.stats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.stats .stat:first-child{grid-column:1/-1}.day{grid-template-columns:46px minmax(0,1fr);gap:6px;padding:6px}.dl b{font-size:22px}.chip{font-size:12px;padding:6px}.rank{grid-template-columns:34px minmax(0,1fr)}.rank input:last-child{grid-column:2}}
+.btn.out{background:rgba(0,0,0,.25);color:#fff}
+#login{max-width:420px;margin:30px auto;display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+#login h2{margin:0}
+#lErr{color:var(--red);font-size:14px;min-height:1em;margin:0}
+.clips{display:grid;gap:6px}
+.clip{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:6px 6px 6px 12px}
+.clip a{flex:1;color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clip button{border:0;background:var(--se);border-radius:10px;min-width:40px;min-height:40px}
+.up{font-size:13px;color:var(--mute)}
+.up progress{width:100%;height:8px}
+.fbtn{position:relative;overflow:hidden}
+.fbtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
@@ -103,6 +115,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
  <div class="wrap">
   <div class="top">
    <div><h1 class="big">Shorts command center</h1><div class="sub">90 ranking Shorts · 3 a day · 25 Dec to 23 Jan</div></div>
+   <button class="btn out hidden" id="signOut">Sign out</button>
   </div>
   <div class="stats">
    <div class="stat"><b id="sPosted">0/90</b><span>Shorts posted</span></div>
@@ -119,6 +132,14 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 </div></nav>
 <main><div class="wrap">
  <div class="note" id="status">Loading your sprint…</div>
+ <form id="login" class="hidden">
+  <h2 class="big">Sign in</h2>
+  <p class="lead" style="margin:0">Sign in to sync your sprint between your phone and computer.</p>
+  <label>Email<input id="lEmail" type="email" autocomplete="email" required></label>
+  <label>Password<input id="lPass" type="password" autocomplete="current-password" minlength="6" required></label>
+  <p id="lErr" role="alert"></p>
+  <div class="row"><button class="btn p" id="lIn">Sign in</button><button class="btn" type="button" id="lUp">Create account</button></div>
+ </form>
  <section id="v-today"></section>
  <section id="v-calendar" class="hidden">
   <h2 class="big">30 days, 90 Shorts</h2>
@@ -132,6 +153,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 <div id="toast" role="status" aria-live="polite"></div>
 <canvas id="fx"></canvas>
 
+<script src="config.js"></script>
 <script>
 {
 const STAGES=["Idea","Script","Clips","Edited","Posted"];
@@ -155,14 +177,13 @@ function stageOf(v){return v&&(v.topic||v.title)?(v.stage|0):-1}
 // ---------- saving ----------
 const chains={},timers={};
 function persist(col,id,data){
- if(!db){toast("Not saved: this view can't reach storage");return Promise.resolve()}
- const ref=db.doc(col+"/"+id);
- chains[col+id]=(chains[col+id]||Promise.resolve()).then(()=>data===null?ref.delete():ref.set(data)).catch(e=>{toast(e&&e.code==="quota_exceeded"?"Storage is full":"Couldn't save, try again");});
+ if(!db){toast("Not saved: storage isn't connected");return Promise.resolve(false)}
+ chains[col+id]=(chains[col+id]||Promise.resolve()).then(()=>data===null?db.del(id):db.set(id,data)).catch(e=>{toast(e&&e.code==="quota_exceeded"?"Storage is full":"Couldn't save, try again");});
  return chains[col+id];
 }
 function saveVideo(id,now){
  clearTimeout(timers[id]);
- const go=()=>{const v=V[id];v.updatedAt=new Date().toISOString();$("edS").textContent="Saving…";persist("videos",id,JSON.parse(JSON.stringify(v))).then(()=>{if(curEd===id)$("edS").textContent="Saved"})};
+ const go=()=>{const v=V[id];v.updatedAt=new Date().toISOString();$("edS").textContent="Saving…";persist("videos",id,JSON.parse(JSON.stringify(v))).then(r=>{if(curEd===id)$("edS").textContent=r===false?"Not saved":"Saved"})};
  if(now)go();else{ $("edS").textContent="…";timers[id]=setTimeout(go,600)}
 }
 function ensure(id){
@@ -241,9 +262,15 @@ function openEd(id){
  <label>Hook line (first 2 seconds)<input id="fHook" maxlength="160" placeholder="Number 1 had me crying laughing"></label>
  <div><div style="font-size:13px;font-weight:600;color:var(--mute);margin-bottom:6px">The countdown: item and on-screen label</div>
  ${[4,3,2,1,0].map(i=>`<div class="rank${i===0?" one":""}" style="margin-bottom:6px"><span class="n">${i+1}</span><input data-it="${i}" data-k="name" placeholder="Item #${i+1}" maxlength="80" aria-label="Item ${i+1}"><input data-it="${i}" data-k="label" placeholder="Label e.g. Wait for it" maxlength="60" aria-label="Label ${i+1}"></div>`).join("")}</div>
- <label>Notes (clip links, sound effects, music)<textarea id="fNotes" maxlength="2000"></textarea></label>
+ <div><div style="font-size:13px;font-weight:600;color:var(--mute);margin-bottom:6px">Clips and raw videos</div>
+ <div class="clips" id="clipList"></div>
+ <div class="up" id="upState"></div>
+ <div class="row" style="margin-top:6px"><span id="upWrap" style="display:contents"></span>
+ <input id="clipUrl" type="url" placeholder="Or paste a link (Drive, YouTube, TikTok…)" style="flex:1 1 200px"><button class="btn" type="button" id="clipAdd">Add link</button></div></div>
+ <label>Notes (sound effects, music, ideas)<textarea id="fNotes" maxlength="2000"></textarea></label>
  <div class="row"><button class="btn" type="button" id="edCopy">Copy brief</button><button class="btn ghost" type="button" id="edClear">Clear slot</button></div>
  <button class="btn p" type="button" id="edDone">Done</button>`;
+ renderClips();renderUp();
  $("fTopic").value=v.topic||"";$("fTitle").value=v.title||"";$("fHook").value=v.hook||"";$("fNotes").value=v.notes||"";
  document.querySelectorAll("#edB [data-it]").forEach(el=>{el.value=(v.items[+el.dataset.it]||{})[el.dataset.k]||""});
  $("ed").showModal();
@@ -252,19 +279,81 @@ function closeEd(){if(curEd&&timers[curEd]){clearTimeout(timers[curEd]);saveVide
 $("ed").addEventListener("input",e=>{
  if(!curEd)return;const v=V[curEd],t=e.target;
  if(t.id==="fTopic")v.topic=t.value;else if(t.id==="fTitle")v.title=t.value;else if(t.id==="fHook")v.hook=t.value;else if(t.id==="fNotes")v.notes=t.value;
- else if(t.dataset.it){v.items[+t.dataset.it][t.dataset.k]=t.value}
+ else if(t.dataset.it){v.items[+t.dataset.it][t.dataset.k]=t.value}else return;
  saveVideo(curEd);
 });
 $("ed").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||!curEd)return;const id=curEd,v=V[id];
  if(b.dataset.es){setStage(id,+b.dataset.es);const st=v.stage;document.querySelectorAll("#edSt button").forEach((x,i)=>{x.classList.toggle("on",i<=st);x.style.setProperty("--c",SC[st])})}
  else if(b.id==="edDone"||b.id==="edX")closeEd();
+ else if(b.id==="gdConnect"){gdToken().then(()=>{renderUp();toast("Drive connected. Now pick your clips.")},e=>toast("Drive not connected: "+e.message))}
+ else if(b.id==="clipAdd"){const u=$("clipUrl").value.trim();if(!/^https:\/\//.test(u)){toast("Paste a link that starts with https://");return}addClip(id,{name:u.replace(/^https:\/\/(www\.)?/,"").slice(0,60),url:u});$("clipUrl").value=""}
+ else if(b.dataset.rmclip){if(b.dataset.sure){v.clips.splice(+b.dataset.rmclip,1);saveVideo(id,true);renderClips()}else{b.dataset.sure=1;b.textContent="Remove?";b.style.minWidth="80px"}}
  else if(b.id==="edCopy"){const txt=brief(v);navigator.clipboard.writeText(txt).then(()=>toast("Brief copied"),()=>toast("Copy blocked by the browser"))}
  else if(b.id==="edClear"){if(b.dataset.sure){clearSlot(id);toast("Slot cleared")}else{b.dataset.sure=1;b.textContent="Tap again to clear"}}
 });
+$("ed").addEventListener("change",e=>{if(e.target.id==="upFile"&&curEd&&e.target.files.length){const fs=[...e.target.files];e.target.value="";startUpload(curEd,fs)}});
 $("ed").addEventListener("cancel",e=>{e.preventDefault();closeEd()});
 function clearSlot(id){clearTimeout(timers[id]);delete V[id];persist("videos",id,null);curEd=null;$("ed").close();render()}
-function brief(v){return `${v.title||v.topic}\nTopic: ${v.topic}\nHook: ${v.hook}\n`+[4,3,2,1,0].map(i=>`#${i+1} ${v.items[i].name}${v.items[i].label?" — "+v.items[i].label:""}`).join("\n")+(v.notes?`\nNotes: ${v.notes}`:"")}
+function brief(v){return `${v.title||v.topic}\nTopic: ${v.topic}\nHook: ${v.hook}\n`+[4,3,2,1,0].map(i=>`#${i+1} ${v.items[i].name}${v.items[i].label?" — "+v.items[i].label:""}`).join("\n")+(v.notes?`\nNotes: ${v.notes}`:"")+(Array.isArray(v.clips)&&v.clips.length?"\nClips:\n"+v.clips.map(c=>c.url).join("\n"):"")}
+
+// ---------- clips ----------
+function renderUp(){
+ if(!curEd||!$("upWrap"))return;
+ $("upWrap").innerHTML=!GD.on?"":GD.token&&Date.now()<GD.exp-60000?`<label class="btn p fbtn">Upload clips<input type="file" id="upFile" accept="video/*,image/*" multiple></label>`:`<button class="btn p" type="button" id="gdConnect">Connect Google Drive</button>`;
+}
+function renderClips(){
+ if(!curEd)return;const v=V[curEd],c=Array.isArray(v.clips)?v.clips:[];
+ $("clipList").innerHTML=c.length?c.map((x,i)=>`<div class="clip">${/^https:\/\//.test(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name||x.url)}</a>`:`<span>${esc(x.name)}</span>`}<button type="button" data-rmclip="${i}" aria-label="Remove clip">×</button></div>`).join(""):`<div class="up">No clips yet.</div>`;
+}
+function addClip(id,clip){const v=ensure(id);v.clips=(Array.isArray(v.clips)?v.clips:[]).concat([clip]);saveVideo(id,true);if(curEd===id)renderClips();render()}
+const GD={on:false,token:null,exp:0,folder:null,client:null};
+function gdInit(){
+ const cfg=window.SHORTS_CONFIG||{};
+ if(!cfg.googleClientId||/YOUR/.test(cfg.googleClientId)||window.claude)return;
+ loadScript("https://accounts.google.com/gsi/client").then(()=>{GD.on=true;GD.cfg=cfg}).catch(()=>{});
+}
+function gdToken(){
+ return new Promise((ok,no)=>{
+  if(GD.token&&Date.now()<GD.exp-60000)return ok(GD.token);
+  const tc=google.accounts.oauth2.initTokenClient({client_id:GD.cfg.googleClientId,scope:"https://www.googleapis.com/auth/drive.file",
+   callback:r=>{if(r.error)return no(new Error(r.error));GD.token=r.access_token;GD.exp=Date.now()+r.expires_in*1000;ok(GD.token)},
+   error_callback:e=>no(new Error(e&&e.type||"Google sign-in closed"))});
+  tc.requestAccessToken();
+ });
+}
+async function gdFolder(t){
+ if(GD.folder)return GD.folder;
+ const name=GD.cfg.driveFolderName||"Shorts raw clips";
+ const q=encodeURIComponent(`name='${name.replace(/'/g,"\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+ let r=await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&spaces=drive`,{headers:{Authorization:"Bearer "+t}}).then(r=>r.json());
+ if(r.files&&r.files[0])return GD.folder=r.files[0].id;
+ r=await fetch("https://www.googleapis.com/drive/v3/files?fields=id",{method:"POST",headers:{Authorization:"Bearer "+t,"Content-Type":"application/json"},body:JSON.stringify({name,mimeType:"application/vnd.google-apps.folder"})}).then(r=>r.json());
+ if(!r.id)throw new Error("Couldn't create the Drive folder");
+ return GD.folder=r.id;
+}
+async function gdUpload(id,file,t,folder){
+ const v=ensure(id),ext=(file.name.match(/\.[^.]+$/)||[""])[0];
+ const name=`Day ${pad(v.day)} Short ${v.slot} - ${file.name.replace(/\.[^.]+$/,"")}${ext}`;
+ const init=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink",{method:"POST",
+  headers:{Authorization:"Bearer "+t,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":file.type||"application/octet-stream","X-Upload-Content-Length":String(file.size)},
+  body:JSON.stringify({name,parents:[folder]})});
+ const loc=init.headers.get("Location");if(!init.ok||!loc)throw new Error("Drive refused the upload ("+init.status+")");
+ const res=await new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open("PUT",loc);x.setRequestHeader("Content-Type",file.type||"application/octet-stream");
+  x.upload.onprogress=e=>{if(e.lengthComputable&&curEd===id){$("upState").innerHTML=`Uploading ${esc(file.name)}… ${Math.round(e.loaded/e.total*100)}%<progress max="100" value="${Math.round(e.loaded/e.total*100)}"></progress>`}};
+  x.onload=()=>x.status<300?ok(JSON.parse(x.responseText)):no(new Error("Upload failed ("+x.status+")"));x.onerror=()=>no(new Error("Upload interrupted"));x.send(file)});
+ addClip(id,{name:res.name||name,url:res.webViewLink||`https://drive.google.com/file/d/${res.id}/view`,driveId:res.id,size:file.size});
+}
+let upBusy=false;
+async function startUpload(id,files){
+ if(upBusy){toast("An upload is already running");return}upBusy=true;
+ try{
+  const t=await gdToken();const f=await gdFolder(t);
+  for(const file of files)await gdUpload(id,file,t,f);
+  if(curEd===id)$("upState").textContent="Uploaded to Google Drive.";toast(files.length>1?files.length+" clips uploaded":"Clip uploaded");
+ }catch(e){if(curEd===id)$("upState").textContent="Upload stopped: "+e.message;toast("Upload stopped")}
+ upBusy=false;renderUp();
+}
 
 function setStage(id,st){
  const v=ensure(id),was=v.stage|0;v.stage=st;if(st===4&&!v.postedAt)v.postedAt=new Date().toISOString();if(st<4)delete v.postedAt;
@@ -301,16 +390,63 @@ function boom(){
 // ---------- data ----------
 route();render();
 const loadT=setTimeout(()=>{if(!loaded){$("status").textContent="Can't reach your saved data yet. Changes may not save until it connects.";$("status").hidden=false}},10000);
-(async()=>{
- db=await claude.use("db");
- if(!db){clearTimeout(loadT);$("status").textContent="Saving is off in this view. Open the app from Claude while signed in to keep your progress.";return}
- let gotV=false;const ok=()=>{if(gotV){loaded=true;clearTimeout(loadT);$("status").hidden=true}};
- db.collection("videos").onSnapshot(snap=>{
-  for(const k in V)if(k!==curEd)delete V[k];
-  for(const d of snap.docs){if(d.id===curEd&&V[d.id])continue;const x=JSON.parse(JSON.stringify(d.data()));V[d.id]=x}
-  if(!snap.metadata.fromCache){gotV=true;ok()}render();
- },e=>{clearTimeout(loadT);$("status").textContent="Lost connection to your saved data. Reload to try again.";$("status").hidden=false});
-})();
+function apply(rows){ // rows: [[id,data]]
+ for(const k in V)if(k!==curEd)delete V[k];
+ for(const [id,x] of rows){if(id===curEd&&V[id])continue;V[id]=x}
+ render();
+}
+const say=t=>{$("status").textContent=t;$("status").hidden=!t};
+const showApp=on=>{for(const el of [$("v-today"),$("v-calendar"),document.querySelector("nav")])el.style.display=on?"":"none";$("login").classList.toggle("hidden",on);if(on)route()};
+
+async function useClaude(){
+ const cdb=await claude.use("db");
+ if(!cdb){clearTimeout(loadT);say("Saving is off in this view. Open the app while signed in to keep your progress.");return}
+ db={set:(id,d)=>cdb.doc("videos/"+id).set(d),del:id=>cdb.doc("videos/"+id).delete()};
+ cdb.collection("videos").onSnapshot(snap=>{
+  apply(snap.docs.map(d=>[d.id,JSON.parse(JSON.stringify(d.data()))]));
+  if(!snap.metadata.fromCache){loaded=true;clearTimeout(loadT);say("")}
+ },e=>{clearTimeout(loadT);say("Lost connection to your saved data. Reload to try again.")});
+}
+
+function loadScript(src){return new Promise((ok,no)=>{const sc=document.createElement("script");sc.src=src;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
+async function useSupabase(){
+ const cfg=window.SHORTS_CONFIG||{};
+ if(!cfg.supabaseUrl||!cfg.supabaseKey||/YOUR/.test(cfg.supabaseUrl+cfg.supabaseKey)){clearTimeout(loadT);say("Saving isn't set up yet: add your Supabase URL and key to config.js.");return}
+ try{await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js")}catch(e){clearTimeout(loadT);say("Couldn't load the sync library. Check your connection and reload.");return}
+ const sb=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseKey);
+ let uid=null,chan=null;
+ const fail=e=>{throw e};
+ async function pull(){
+  const {data,error}=await sb.from("videos").select("id,data");
+  if(error){say("Couldn't load your sprint: "+error.message);return}
+  loaded=true;clearTimeout(loadT);say("");apply(data.map(r=>[r.id,r.data]));
+ }
+ async function start(user){
+  if(uid===user.id)return;uid=user.id;
+  db={set:(id,d)=>sb.from("videos").upsert({owner:uid,id,data:d,updated_at:new Date().toISOString()}).then(r=>r.error&&fail(r.error)),
+      del:id=>sb.from("videos").delete().eq("owner",uid).eq("id",id).then(r=>r.error&&fail(r.error))};
+  showApp(true);$("signOut").classList.remove("hidden");say("Loading your sprint…");
+  await pull();
+  chan=sb.channel("videos-"+uid).on("postgres_changes",{event:"*",schema:"public",table:"videos",filter:"owner=eq."+uid},pl=>{
+   if(pl.eventType==="DELETE"){const id=pl.old&&pl.old.id;if(id&&id!==curEd){delete V[id];render()}}
+   else{const r=pl.new;if(r&&r.id!==curEd){V[r.id]=r.data;render()}}
+  }).subscribe();
+ }
+ function stop(){uid=null;db=null;if(chan){sb.removeChannel(chan);chan=null}for(const k in V)delete V[k];render();showApp(false);$("signOut").classList.add("hidden");clearTimeout(loadT);say("")}
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&uid)pull()});
+ $("login").addEventListener("submit",async e=>{e.preventDefault();$("lErr").textContent="";
+  const {error}=await sb.auth.signInWithPassword({email:$("lEmail").value.trim(),password:$("lPass").value});
+  if(error)$("lErr").textContent=error.message});
+ $("lUp").addEventListener("click",async()=>{$("lErr").textContent="";
+  if(!$("login").reportValidity())return;
+  const {data,error}=await sb.auth.signUp({email:$("lEmail").value.trim(),password:$("lPass").value});
+  if(error)$("lErr").textContent=error.message;else if(!data.session)$("lErr").textContent="Account made. Check your email to confirm it, then sign in."});
+ $("signOut").addEventListener("click",()=>sb.auth.signOut());
+ sb.auth.onAuthStateChange((ev,session)=>{const u=session&&session.user;setTimeout(()=>{if(u)start(u);else stop()},0)});
+ const {data:{session}}=await sb.auth.getSession();
+ if(session)start(session.user);else stop();
+}
+if(window.claude&&typeof window.claude.use==="function")useClaude();else{gdInit();useSupabase()}
 }
 </script>
 </body>
