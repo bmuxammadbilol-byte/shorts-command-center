@@ -3,8 +3,8 @@
 // The publishable key is safe to put on a public website: row level security
 // in supabase/setup.sql makes sure each signed-in user only sees their own data.
 window.SHORTS_CONFIG = {
-  supabaseUrl: "YOUR_SUPABASE_URL",
-  supabaseKey: "YOUR_SUPABASE_PUBLISHABLE_KEY"
+  supabaseUrl: "https://vxvuvodxcxjlescxhfgq.supabase.co",
+  supabaseKey: "sb_publishable_nuTg18vGJSX55pyKC1hlcQ_Xq9R08JZ"
 };
 
 // Optional: lets you upload clips straight to one Google Drive folder from the app.
