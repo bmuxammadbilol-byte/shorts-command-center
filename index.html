@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shorts command center</title>
-<meta name="claude:search" content="A planner app for a 30-day YouTube Shorts sprint of 90 Top 5 ranking videos, three a day. You move each video through Idea, Script, Clips, Edited and Posted, see today's three videos, track a posting streak, and drag topics from an idea bank into empty calendar slots. Bold red and black content-creator dashboard, like a production board or kanban tracker for short-form video.">
+<meta name="claude:search" content="A planner app for a 30-day YouTube Shorts sprint of 90 Top 5 ranking videos, three a day. You move each video through Idea, Script, Clips, Edited and Posted, see today's three videos, track a posting streak and plan every slot's countdown list. Bold red and black content-creator dashboard, like a production board or kanban tracker for short-form video.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -74,16 +74,6 @@ h2{font-size:clamp(24px,5vw,32px);line-height:1.1;margin:4px 0 4px}
 .chip .s{font-size:12px;color:var(--mute)}
 .chip.e{background:transparent;border:1.5px dashed var(--line);color:var(--mute)}
 .chip.drop{outline:3px solid var(--gold)}
-.ideas{display:grid;gap:10px}
-.idea{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;gap:8px}
-.idea[draggable=true]{cursor:grab}
-.idea h3{margin:0;font-size:17px;line-height:1.3}
-.idea p{margin:0;color:var(--mute);font-size:14px}
-.tag{font-size:12px;font-weight:600;color:var(--redd);background:color-mix(in srgb,var(--red) 12%,transparent);padding:2px 8px;border-radius:99px;justify-self:start}
-:root[data-theme=dark] .tag{color:#ff6b86}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tag{color:#ff6b86}}
-.idea.used{opacity:.55}
-form.add{display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:14px}
 input,textarea,select{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg)}
 textarea{resize:vertical;min-height:70px}
 label{font-size:13px;font-weight:600;color:var(--mute);display:grid;gap:4px}
@@ -126,34 +116,19 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 <nav><div class="wrap">
  <a href="#today" data-v="today">Today</a>
  <a href="#calendar" data-v="calendar">Calendar</a>
- <a href="#ideas" data-v="ideas">Idea bank</a>
 </div></nav>
 <main><div class="wrap">
  <div class="note" id="status">Loading your sprint…</div>
  <section id="v-today"></section>
  <section id="v-calendar" class="hidden">
   <h2 class="big">30 days, 90 Shorts</h2>
-  <p class="lead">Tap a slot to edit it. On a computer you can also drag an idea from the idea bank onto an empty slot.</p>
+  <p class="lead">Tap any slot to plan or update that Short.</p>
   <div class="days" id="days"></div>
- </section>
- <section id="v-ideas" class="hidden">
-  <h2 class="big">Idea bank</h2>
-  <p class="lead">Ranking topics waiting for a slot. Send one to the next empty slot, or pick the slot yourself.</p>
-  <form class="add" id="addIdea">
-   <label>New ranking topic<input id="niTopic" placeholder="Top 5 most dangerous roads in the world" required maxlength="140"></label>
-   <label>Hook line (optional)<input id="niHook" placeholder="Number 1 has no guardrails at all" maxlength="160"></label>
-   <label>Category (optional)<input id="niTag" placeholder="Travel" maxlength="40"></label>
-   <button class="btn p">Add to idea bank</button>
-  </form>
-  <div class="row" style="margin-bottom:10px"><button class="btn ghost" id="toggleUsed">Show used ideas</button></div>
-  <div class="ideas" id="ideaList"></div>
  </section>
 </div></main>
 
 <dialog id="ed"><div class="dh"><b id="edT"></b><div class="row"><span class="saving" id="edS"></span><button class="x" id="edX" aria-label="Close">×</button></div></div>
  <div class="db" id="edB"></div></dialog>
-<dialog id="pk"><div class="dh"><b id="pkT"></b><button class="x" id="pkX" aria-label="Close">×</button></div>
- <div class="db"><div class="plist" id="pkL"></div></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <canvas id="fx"></canvas>
 
@@ -172,7 +147,7 @@ const dateOf=d=>new Date(2026,11,24+d);
 const fmt=(dt,o)=>dt.toLocaleDateString(undefined,o||{weekday:"short",day:"numeric",month:"short"});
 function todayIdx(){const n=new Date();const t=new Date(n.getFullYear(),n.getMonth(),n.getDate());return Math.round((t-START)/864e5)+1}
 
-let db=null;const V={},I={};let showUsed=false,loaded=false,curEd=null;
+let db=null;const V={};let loaded=false,curEd=null;
 const blankItems=()=>[1,2,3,4,5].map(()=>({name:"",label:""}));
 function vid(id){return V[id]||null}
 function stageOf(v){return v&&(v.topic||v.title)?(v.stage|0):-1}
@@ -221,7 +196,7 @@ function renderHead(){
 // ---------- today ----------
 function card(d,s){
  const id=sid(d,s),v=vid(id),st=stageOf(v);
- if(st<0)return `<div class="vc"><div class="hd"><span class="no">Short ${s}</span></div><div class="empty">Empty slot<div class="row" style="justify-content:center;margin-top:10px"><button class="btn p" data-pick="${id}">Pick from idea bank</button><button class="btn" data-open="${id}">Write my own</button></div></div></div>`;
+ if(st<0)return `<div class="vc"><div class="hd"><span class="no">Short ${s}</span></div><div class="empty">Empty slot<div class="row" style="justify-content:center;margin-top:10px"><button class="btn p" data-open="${id}">Plan this Short</button></div></div></div>`;
  const next=st<4?`<button class="btn ${st===3?"g":"p"}" data-adv="${id}">${st===3?"Mark posted":"Next: "+STAGES[st+1]}</button>`:`<span class="pill" style="--c:var(--s4)"><i></i>Posted. Nice work.</span>`;
  return `<div class="vc" style="--c:${SC[st]}"><div class="hd"><span class="no">Short ${s} · ${esc(LONG[st])}</span></div>
  <h3>${esc(v.title||v.topic)}</h3>${v.hook?`<p class="hook">“${esc(v.hook)}”</p>`:""}
@@ -256,37 +231,18 @@ function renderCal(){
   return `<div class="day${d===t?" today":""}${d<t?" past":""}${s.dayDone(d)?" done":""}" id="day-${d}"><div class="dl"><small>${dt.toLocaleDateString(undefined,{weekday:"short"})}</small><b>${dt.getDate()}</b><small>Day ${d}</small></div><div class="slots">${[1,2,3].map(x=>chip(d,x)).join("")}</div></div>`}).join("");
 }
 
-// ---------- ideas ----------
-function renderIdeas(){
- const list=Object.entries(I).map(([id,x])=>({id,...x})).filter(x=>showUsed||!x.usedIn).sort((a,b)=>(a.usedIn?1:0)-(b.usedIn?1:0)||String(a.createdAt||"").localeCompare(String(b.createdAt||"")));
- $("toggleUsed").textContent=showUsed?"Hide used ideas":"Show used ideas";
- $("ideaList").innerHTML=list.length?list.map(x=>`<div class="idea${x.usedIn?" used":""}" draggable="${!x.usedIn}" data-idea="${esc(x.id)}">
-  ${x.tag?`<span class="tag">${esc(x.tag)}</span>`:""}<h3>${esc(x.topic)}</h3>${x.hook?`<p>“${esc(x.hook)}”</p>`:""}
-  ${x.usedIn?`<p>Used in ${esc(slotName(x.usedIn))}</p>`:`<div class="row"><button class="btn p" data-next="${esc(x.id)}">Next empty slot</button><button class="btn" data-choose="${esc(x.id)}">Choose slot</button><button class="btn ghost" data-del="${esc(x.id)}" aria-label="Delete idea">Delete</button></div>`}</div>`).join(""):`<div class="empty">No ideas waiting. Add a ranking topic above.</div>`;
-}
-function slotName(id){const d=+id.slice(1,3),s=+id.slice(4);return `Day ${d}, Short ${s} (${fmt(dateOf(d))})`}
-function emptySlots(){const out=[];const t=Math.max(1,todayIdx());for(let d=1;d<=DAYS;d++)for(let s=1;s<=3;s++){const id=sid(d,s);if(stageOf(vid(id))<0)out.push({id,d,s,past:d<t})}return out.filter(x=>!x.past).concat(out.filter(x=>x.past))}
-function assign(ideaId,slot){
- const x=I[ideaId];if(!x)return;
- if(stageOf(vid(slot))>=0){toast("That slot already has a video");return}
- const v=ensure(slot);Object.assign(v,{topic:x.topic,title:x.title||x.topic,hook:x.hook||"",stage:0,ideaId,items:Array.isArray(x.items)&&x.items.length===5?x.items.map(i=>({name:i.name||"",label:i.label||""})):blankItems()});
- saveVideo(slot,true);
- I[ideaId]={...x,usedIn:slot};persist("ideas",ideaId,{...I[ideaId]});
- render();toast("Added to "+slotName(slot));
-}
-
 // ---------- editor ----------
 function openEd(id){
  curEd=id;const v=ensure(id),d=v.day,st=stageOf(v)<0?0:v.stage|0;
  $("edT").textContent=`Day ${d} · Short ${v.slot} · ${fmt(dateOf(d))}`;$("edS").textContent="";
  $("edB").innerHTML=`<div class="steps" id="edSt">${STAGES.map((n,i)=>`<button type="button" data-es="${i}" class="${i<=st?"on":""}" style="--c:${SC[st]}">${n}</button>`).join("")}</div>
- <label>Ranking topic<input id="fTopic" maxlength="140" placeholder="Top 5 fastest animals on Earth"></label>
- <label>Title (what viewers see)<input id="fTitle" maxlength="100" placeholder="Top 5 fastest animals 🐆"></label>
- <label>Hook line (first 2 seconds)<input id="fHook" maxlength="160" placeholder="Number 1 is faster than a race car"></label>
+ <label>Ranking topic<input id="fTopic" maxlength="140" placeholder="Top 5 funniest cat fails"></label>
+ <label>Title (what viewers see)<input id="fTitle" maxlength="100" placeholder="Top 5 cat fails that broke the internet"></label>
+ <label>Hook line (first 2 seconds)<input id="fHook" maxlength="160" placeholder="Number 1 had me crying laughing"></label>
  <div><div style="font-size:13px;font-weight:600;color:var(--mute);margin-bottom:6px">The countdown: item and on-screen label</div>
- ${[4,3,2,1,0].map(i=>`<div class="rank${i===0?" one":""}" style="margin-bottom:6px"><span class="n">${i+1}</span><input data-it="${i}" data-k="name" placeholder="Item #${i+1}" maxlength="80" aria-label="Item ${i+1}"><input data-it="${i}" data-k="label" placeholder="Label e.g. 120 km/h" maxlength="60" aria-label="Label ${i+1}"></div>`).join("")}</div>
- <label>Notes (clip sources, music, ideas)<textarea id="fNotes" maxlength="2000"></textarea></label>
- <div class="row"><button class="btn" type="button" id="edCopy">Copy brief</button>${stageOf(V[id])<0?`<button class="btn" type="button" id="edPick">Pick from idea bank</button>`:""}<button class="btn ghost" type="button" id="edBack">Send back to idea bank</button><button class="btn ghost" type="button" id="edClear">Clear slot</button></div>
+ ${[4,3,2,1,0].map(i=>`<div class="rank${i===0?" one":""}" style="margin-bottom:6px"><span class="n">${i+1}</span><input data-it="${i}" data-k="name" placeholder="Item #${i+1}" maxlength="80" aria-label="Item ${i+1}"><input data-it="${i}" data-k="label" placeholder="Label e.g. Wait for it" maxlength="60" aria-label="Label ${i+1}"></div>`).join("")}</div>
+ <label>Notes (clip links, sound effects, music)<textarea id="fNotes" maxlength="2000"></textarea></label>
+ <div class="row"><button class="btn" type="button" id="edCopy">Copy brief</button><button class="btn ghost" type="button" id="edClear">Clear slot</button></div>
  <button class="btn p" type="button" id="edDone">Done</button>`;
  $("fTopic").value=v.topic||"";$("fTitle").value=v.title||"";$("fHook").value=v.hook||"";$("fNotes").value=v.notes||"";
  document.querySelectorAll("#edB [data-it]").forEach(el=>{el.value=(v.items[+el.dataset.it]||{})[el.dataset.k]||""});
@@ -304,15 +260,10 @@ $("ed").addEventListener("click",e=>{
  if(b.dataset.es){setStage(id,+b.dataset.es);const st=v.stage;document.querySelectorAll("#edSt button").forEach((x,i)=>{x.classList.toggle("on",i<=st);x.style.setProperty("--c",SC[st])})}
  else if(b.id==="edDone"||b.id==="edX")closeEd();
  else if(b.id==="edCopy"){const txt=brief(v);navigator.clipboard.writeText(txt).then(()=>toast("Brief copied"),()=>toast("Copy blocked by the browser"))}
- else if(b.id==="edPick"){closeEd();openPicker("idea",id)}
- else if(b.id==="edBack"){if(!(v.topic||v.title)){toast("Nothing to send back");return}
-  const nid=v.ideaId&&I[v.ideaId]?v.ideaId:"i"+Date.now().toString(36);
-  I[nid]={topic:v.topic||v.title,title:v.title,hook:v.hook,tag:(I[nid]||{}).tag||"",items:v.items,createdAt:(I[nid]||{}).createdAt||new Date().toISOString()};persist("ideas",nid,{...I[nid]});
-  clearSlot(id);toast("Back in the idea bank")}
  else if(b.id==="edClear"){if(b.dataset.sure){clearSlot(id);toast("Slot cleared")}else{b.dataset.sure=1;b.textContent="Tap again to clear"}}
 });
 $("ed").addEventListener("cancel",e=>{e.preventDefault();closeEd()});
-function clearSlot(id){const v=V[id];if(v&&v.ideaId&&I[v.ideaId]&&I[v.ideaId].usedIn===id){const x={...I[v.ideaId]};delete x.usedIn;I[v.ideaId]=x;persist("ideas",v.ideaId,x)}clearTimeout(timers[id]);delete V[id];persist("videos",id,null);curEd=null;$("ed").close();render()}
+function clearSlot(id){clearTimeout(timers[id]);delete V[id];persist("videos",id,null);curEd=null;$("ed").close();render()}
 function brief(v){return `${v.title||v.topic}\nTopic: ${v.topic}\nHook: ${v.hook}\n`+[4,3,2,1,0].map(i=>`#${i+1} ${v.items[i].name}${v.items[i].label?" — "+v.items[i].label:""}`).join("\n")+(v.notes?`\nNotes: ${v.notes}`:"")}
 
 function setStage(id,st){
@@ -321,49 +272,21 @@ function setStage(id,st){
  if(st===4&&was!==4){const s=stats();const msg=s.posted===90?"90/90. Sprint complete!":s.posted%10===0?`${s.posted}/90 posted. Huge!`:s.dayDone(v.day)?`Day ${v.day} done! Streak: ${s.streak}`:`${s.posted}/90 posted`;toast(msg);boom()}
 }
 
-// ---------- picker ----------
-function openPicker(kind,arg){
- let items;
- if(kind==="slot"){$("pkT").textContent="Choose an empty slot";items=emptySlots().map(x=>`<button data-ps="${x.id}">${esc(slotName(x.id))}${x.past?" · past":""}</button>`)}
- else{$("pkT").textContent="Pick an idea for "+slotName(arg);items=Object.entries(I).filter(([,x])=>!x.usedIn).map(([id,x])=>`<button data-pi="${esc(id)}"><b>${esc(x.topic)}</b>${x.tag?` <span class="tag">${esc(x.tag)}</span>`:""}</button>`)}
- $("pkL").innerHTML=items.length?items.join(""):`<div class="empty">${kind==="slot"?"Every slot is filled!":"The idea bank is empty. Add ideas first."}</div>`;
- $("pk").dataset.kind=kind;$("pk").dataset.arg=arg;$("pk").showModal();
-}
-$("pk").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const pk=$("pk");
- if(b.id==="pkX"){pk.close();return}
- if(b.dataset.ps){pk.close();assign(pk.dataset.arg,b.dataset.ps)}
- if(b.dataset.pi){pk.close();assign(b.dataset.pi,pk.dataset.arg)}});
-
 // ---------- global clicks ----------
 document.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||b.closest("dialog"))return;
  if(b.dataset.open)openEd(b.dataset.open);
- else if(b.dataset.pick)openPicker("idea",b.dataset.pick);
  else if(b.dataset.adv){const v=vid(b.dataset.adv);setStage(b.dataset.adv,Math.min(4,(v.stage|0)+1))}
  else if(b.dataset.set){const[id,i]=b.dataset.set.split(":");setStage(id,+i)}
- else if(b.dataset.next){const e1=emptySlots()[0];if(!e1){toast("Every slot is filled!");return}assign(b.dataset.next,e1.id)}
- else if(b.dataset.choose)openPicker("slot",b.dataset.choose);
- else if(b.dataset.del){if(b.dataset.sure){delete I[b.dataset.del];persist("ideas",b.dataset.del,null);renderIdeas();toast("Idea deleted")}else{b.dataset.sure=1;b.textContent="Tap to confirm"}}
- else if(b.id==="toggleUsed"){showUsed=!showUsed;renderIdeas()}
 });
-$("addIdea").addEventListener("submit",e=>{e.preventDefault();const topic=$("niTopic").value.trim();if(!topic)return;
- const id="i"+Date.now().toString(36);I[id]={topic,hook:$("niHook").value.trim(),tag:$("niTag").value.trim(),createdAt:new Date().toISOString()};
- persist("ideas",id,{...I[id]});e.target.reset();renderIdeas();toast("Idea added")});
-
-// ---------- drag and drop (desktop) ----------
-document.addEventListener("dragstart",e=>{const c=e.target.closest&&e.target.closest("[data-idea]");if(c){e.dataTransfer.setData("text/plain",c.dataset.idea);e.dataTransfer.effectAllowed="move";setTimeout(()=>{location.hash="calendar"},60)}});
-document.addEventListener("dragover",e=>{const s=e.target.closest&&e.target.closest("[data-slot]");if(s){e.preventDefault();s.classList.add("drop")}});
-document.addEventListener("dragleave",e=>{const s=e.target.closest&&e.target.closest("[data-slot]");if(s)s.classList.remove("drop")});
-document.addEventListener("drop",e=>{const s=e.target.closest&&e.target.closest("[data-slot]");if(!s)return;e.preventDefault();s.classList.remove("drop");const idea=e.dataTransfer.getData("text/plain");if(I[idea])assign(idea,s.dataset.slot)});
-
 // ---------- routing ----------
-function route(){const v=["today","calendar","ideas"].includes(location.hash.slice(1))?location.hash.slice(1):"today";
- for(const k of ["today","calendar","ideas"])$("v-"+k).classList.toggle("hidden",k!==v);
+function route(){const v=["today","calendar"].includes(location.hash.slice(1))?location.hash.slice(1):"today";
+ for(const k of ["today","calendar"])$("v-"+k).classList.toggle("hidden",k!==v);
  document.querySelectorAll("nav a").forEach(a=>{if(a.dataset.v===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
  if(v==="calendar"){const t=todayIdx();const el=$("day-"+t);if(el&&!route.done){route.done=1;setTimeout(()=>el.scrollIntoView({block:"center"}),50)}}}
 addEventListener("hashchange",route);
 
-function render(){renderHead();renderToday();renderCal();renderIdeas()}
+function render(){renderHead();renderToday();renderCal()}
 
 // ---------- fx ----------
 let tt;function toast(m){const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),2600)}
@@ -381,16 +304,12 @@ const loadT=setTimeout(()=>{if(!loaded){$("status").textContent="Can't reach you
 (async()=>{
  db=await claude.use("db");
  if(!db){clearTimeout(loadT);$("status").textContent="Saving is off in this view. Open the app from Claude while signed in to keep your progress.";return}
- let gotV=false,gotI=false;const ok=()=>{if(gotV&&gotI){loaded=true;clearTimeout(loadT);$("status").hidden=true}};
+ let gotV=false;const ok=()=>{if(gotV){loaded=true;clearTimeout(loadT);$("status").hidden=true}};
  db.collection("videos").onSnapshot(snap=>{
   for(const k in V)if(k!==curEd)delete V[k];
   for(const d of snap.docs){if(d.id===curEd&&V[d.id])continue;const x=JSON.parse(JSON.stringify(d.data()));V[d.id]=x}
   if(!snap.metadata.fromCache){gotV=true;ok()}render();
  },e=>{clearTimeout(loadT);$("status").textContent="Lost connection to your saved data. Reload to try again.";$("status").hidden=false});
- db.collection("ideas").onSnapshot(snap=>{
-  for(const k in I)delete I[k];for(const d of snap.docs)I[d.id]=JSON.parse(JSON.stringify(d.data()));
-  if(!snap.metadata.fromCache){gotI=true;ok()}renderHead();renderIdeas();
- },e=>{});
 })();
 }
 </script>
