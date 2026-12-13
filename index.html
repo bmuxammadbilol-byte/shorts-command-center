@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorts command center</title>
+<meta name="claude:search" content="A planner app for a 30-day YouTube Shorts sprint of 90 Top 5 ranking videos, three a day. You move each video through Idea, Script, Clips, Edited and Posted, see today's three videos, track a posting streak, and drag topics from an idea bank into empty calendar slots. Bold red and black content-creator dashboard, like a production board or kanban tracker for short-form video.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f6f7,#0e0e11);--card:light-dark(#fff,#18181d);--ink:light-dark(#111114,#f3f3f5);--mute:light-dark(#62626b,#a2a2ad);--line:light-dark(#e3e3e7,#2a2a31);
+--red:#ff0033;--redd:#c80028;--gold:#ffd60a;
+--s0:#8b8bff;--s1:#2fa8ff;--s2:#ff9f1c;--s3:#c77dff;--s4:#22c55e;--se:light-dark(#d9d9de,#34343c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.big{font-family:Anton,Impact,sans-serif;letter-spacing:.01em;font-weight:400}
+header{background:var(--red);color:#fff;padding:18px 16px 20px}
+.wrap{max-width:900px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:clamp(26px,6vw,40px);line-height:1.05}
+.sub{opacity:.9;font-size:14px}
+.stats{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:16px}
+.stat{background:rgba(0,0,0,.22);border-radius:14px;padding:10px 12px}
+.stat b{display:block;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:clamp(28px,8vw,44px);line-height:1}
+.stat span{font-size:13px;opacity:.92}
+.bar{height:10px;border-radius:9px;background:rgba(0,0,0,.28);overflow:hidden;margin-top:14px;display:flex}
+.bar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-top:8px;opacity:.95}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:5px;border:1.5px solid #fff}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:6px;padding:8px 12px}
+nav a{flex:1;text-align:center;padding:10px 6px;border-radius:12px;text-decoration:none;color:var(--mute);font-weight:600;min-height:44px}
+nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
+main{padding:16px 12px 60px}
+.note{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14px;color:var(--mute);margin-bottom:12px}
+.note[hidden]{display:none}
+h2{font-size:clamp(24px,5vw,32px);line-height:1.1;margin:4px 0 4px}
+.lead{color:var(--mute);margin:0 0 14px}
+.cards{display:grid;gap:12px}
+.vc{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;gap:10px;border-left:6px solid var(--c,var(--se))}
+.vc .hd{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.vc .no{font-size:14px;color:var(--mute);font-weight:600}
+.vc h3{margin:0;font-size:19px;line-height:1.25}
+.vc .hook{color:var(--mute);font-size:15px;margin:0}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.steps button{border:0;border-radius:10px;padding:8px 2px;font-size:12px;font-weight:600;background:var(--se);color:var(--mute);min-height:40px}
+.steps button.on{background:var(--c);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:0;border-radius:12px;padding:10px 16px;font-weight:600;background:var(--se);min-height:44px}
+.btn.p{background:var(--red);color:#fff}
+.btn.g{background:var(--s4);color:#fff}
+.btn.ghost{background:transparent;border:1.5px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:default}
+.left{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.pill{font-size:13px;font-weight:600;padding:5px 11px;border-radius:99px;background:var(--card);border:1px solid var(--line)}
+.pill i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+.empty{border:2px dashed var(--line);border-radius:18px;padding:18px;text-align:center;color:var(--mute)}
+.days{display:grid;gap:8px}
+.day{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:stretch;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
+.day.today{outline:3px solid var(--red)}
+.day.past .dl{opacity:.6}
+.day.done{background:linear-gradient(90deg,color-mix(in srgb,var(--s4) 14%,var(--card)),var(--card))}
+.dl{display:grid;align-content:center;text-align:center;line-height:1.1}
+.dl b{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:26px}
+.dl small{font-size:12px;color:var(--mute)}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.chip{border:0;text-align:left;border-radius:10px;padding:7px 8px;font-size:13px;line-height:1.25;background:color-mix(in srgb,var(--c,var(--se)) 22%,var(--card));border-left:4px solid var(--c,var(--se));min-height:56px;display:grid;align-content:space-between;gap:2px;overflow:hidden}
+.chip .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600}
+.chip .s{font-size:12px;color:var(--mute)}
+.chip.e{background:transparent;border:1.5px dashed var(--line);color:var(--mute)}
+.chip.drop{outline:3px solid var(--gold)}
+.ideas{display:grid;gap:10px}
+.idea{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;gap:8px}
+.idea[draggable=true]{cursor:grab}
+.idea h3{margin:0;font-size:17px;line-height:1.3}
+.idea p{margin:0;color:var(--mute);font-size:14px}
+.tag{font-size:12px;font-weight:600;color:var(--redd);background:color-mix(in srgb,var(--red) 12%,transparent);padding:2px 8px;border-radius:99px;justify-self:start}
+:root[data-theme=dark] .tag{color:#ff6b86}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tag{color:#ff6b86}}
+.idea.used{opacity:.55}
+form.add{display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:14px}
+input,textarea,select{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg)}
+textarea{resize:vertical;min-height:70px}
+label{font-size:13px;font-weight:600;color:var(--mute);display:grid;gap:4px}
+dialog{border:0;padding:0;width:min(640px,100%);max-height:92vh;border-radius:20px 20px 0 0;margin:auto auto 0;background:var(--card);color:var(--ink)}
+@media(min-width:700px){dialog{border-radius:20px;margin:auto}}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+.dh{position:sticky;top:0;background:var(--card);padding:14px 16px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:2}
+.dh b{font-size:17px}
+.db{padding:14px 16px 20px;display:grid;gap:12px}
+.rank{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,.8fr);gap:6px;align-items:center}
+.rank .n{font-family:Anton,Impact,sans-serif;font-size:28px;color:var(--red);text-align:center}
+.rank.one .n{color:var(--gold);-webkit-text-stroke:1px #000}
+.plist{display:grid;gap:6px;max-height:50vh;overflow:auto}
+.plist button{text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px}
+.x{background:var(--se);border:0;border-radius:50%;width:40px;height:40px;font-size:20px;line-height:1}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;transition:transform .3s;z-index:20;max-width:92vw;text-align:center}
+#toast.on{transform:translateX(-50%) translateY(0)}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:19}
+.hidden{display:none!important}
+.saving{font-size:12px;color:var(--mute)}
+@media(max-width:480px){.stats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.stats .stat:first-child{grid-column:1/-1}.day{grid-template-columns:46px minmax(0,1fr);gap:6px;padding:6px}.dl b{font-size:22px}.chip{font-size:12px;padding:6px}.rank{grid-template-columns:34px minmax(0,1fr)}.rank input:last-child{grid-column:2}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <div class="top">
+   <div><h1 class="big">Shorts command center</h1><div class="sub">90 ranking Shorts · 3 a day · 25 Dec to 23 Jan</div></div>
+  </div>
+  <div class="stats">
+   <div class="stat"><b id="sPosted">0/90</b><span>Shorts posted</span></div>
+   <div class="stat"><b id="sStreak">0</b><span id="sStreakL">day streak</span></div>
+   <div class="stat"><b id="sReady">0</b><span>ready ahead</span></div>
+  </div>
+  <div class="bar" id="bar" aria-hidden="true"></div>
+  <div class="legend" id="legend"></div>
+ </div>
+</header>
+<nav><div class="wrap">
+ <a href="#today" data-v="today">Today</a>
+ <a href="#calendar" data-v="calendar">Calendar</a>
+ <a href="#ideas" data-v="ideas">Idea bank</a>
+</div></nav>
+<main><div class="wrap">
+ <div class="note" id="status">Loading your sprint…</div>
+ <section id="v-today"></section>
+ <section id="v-calendar" class="hidden">
+  <h2 class="big">30 days, 90 Shorts</h2>
+  <p class="lead">Tap a slot to edit it. On a computer you can also drag an idea from the idea bank onto an empty slot.</p>
+  <div class="days" id="days"></div>
+ </section>
+ <section id="v-ideas" class="hidden">
+  <h2 class="big">Idea bank</h2>
+  <p class="lead">Ranking topics waiting for a slot. Send one to the next empty slot, or pick the slot yourself.</p>
+  <form class="add" id="addIdea">
+   <label>New ranking topic<input id="niTopic" placeholder="Top 5 most dangerous roads in the world" required maxlength="140"></label>
+   <label>Hook line (optional)<input id="niHook" placeholder="Number 1 has no guardrails at all" maxlength="160"></label>
+   <label>Category (optional)<input id="niTag" placeholder="Travel" maxlength="40"></label>
+   <button class="btn p">Add to idea bank</button>
+  </form>
+  <div class="row" style="margin-bottom:10px"><button class="btn ghost" id="toggleUsed">Show used ideas</button></div>
+  <div class="ideas" id="ideaList"></div>
+ </section>
+</div></main>
+
+<dialog id="ed"><div class="dh"><b id="edT"></b><div class="row"><span class="saving" id="edS"></span><button class="x" id="edX" aria-label="Close">×</button></div></div>
+ <div class="db" id="edB"></div></dialog>
+<dialog id="pk"><div class="dh"><b id="pkT"></b><button class="x" id="pkX" aria-label="Close">×</button></div>
+ <div class="db"><div class="plist" id="pkL"></div></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<canvas id="fx"></canvas>
+
+<script>
+{
+const STAGES=["Idea","Script","Clips","Edited","Posted"];
+const SC=["var(--s0)","var(--s1)","var(--s2)","var(--s3)","var(--s4)"];
+const LONG=["Idea picked","Script & list written","Clips gathered","Edited","Posted"];
+const DAYS=30,PER=3,TOTAL=90;
+const START=new Date(2026,11,25);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const sid=(d,s)=>"d"+pad(d)+"-"+s;
+const dateOf=d=>new Date(2026,11,24+d);
+const fmt=(dt,o)=>dt.toLocaleDateString(undefined,o||{weekday:"short",day:"numeric",month:"short"});
+function todayIdx(){const n=new Date();const t=new Date(n.getFullYear(),n.getMonth(),n.getDate());return Math.round((t-START)/864e5)+1}
+
+let db=null;const V={},I={};let showUsed=false,loaded=false,curEd=null;
+const blankItems=()=>[1,2,3,4,5].map(()=>({name:"",label:""}));
+function vid(id){return V[id]||null}
+function stageOf(v){return v&&(v.topic||v.title)?(v.stage|0):-1}
+
+// ---------- saving ----------
+const chains={},timers={};
+function persist(col,id,data){
+ if(!db){toast("Not saved: this view can't reach storage");return Promise.resolve()}
+ const ref=db.doc(col+"/"+id);
+ chains[col+id]=(chains[col+id]||Promise.resolve()).then(()=>data===null?ref.delete():ref.set(data)).catch(e=>{toast(e&&e.code==="quota_exceeded"?"Storage is full":"Couldn't save, try again");});
+ return chains[col+id];
+}
+function saveVideo(id,now){
+ clearTimeout(timers[id]);
+ const go=()=>{const v=V[id];v.updatedAt=new Date().toISOString();$("edS").textContent="Saving…";persist("videos",id,JSON.parse(JSON.stringify(v))).then(()=>{if(curEd===id)$("edS").textContent="Saved"})};
+ if(now)go();else{ $("edS").textContent="…";timers[id]=setTimeout(go,600)}
+}
+function ensure(id){
+ if(!V[id]){const d=+id.slice(1,3),s=+id.slice(4);const dt=dateOf(d);V[id]={day:d,slot:s,date:dt.getFullYear()+"-"+pad(dt.getMonth()+1)+"-"+pad(dt.getDate()),stage:0,topic:"",title:"",hook:"",items:blankItems(),notes:""}}
+ if(!Array.isArray(V[id].items))V[id].items=blankItems();
+ return V[id];
+}
+
+// ---------- stats ----------
+function stats(){
+ const cnt=[0,0,0,0,0];let posted=0;
+ for(let d=1;d<=DAYS;d++)for(let s=1;s<=PER;s++){const st=stageOf(vid(sid(d,s)));if(st>=0)cnt[st]++;if(st===4)posted++}
+ const dayDone=d=>[1,2,3].every(s=>stageOf(vid(sid(d,s)))===4);
+ let t=Math.min(todayIdx(),DAYS),streak=0;
+ if(t>=1){let d=dayDone(t)?t:t-1;while(d>=1&&dayDone(d)){streak++;d--}}
+ const ready=cnt[3];
+ return{cnt,posted,streak,ready,dayDone};
+}
+function renderHead(){
+ const s=stats();
+ $("sPosted").textContent=s.posted+"/90";
+ $("sStreak").textContent=s.streak;
+ $("sStreakL").textContent=s.streak===1?"day streak":"day streak";
+ $("sReady").textContent=s.ready;
+ const empty=TOTAL-s.cnt.reduce((a,b)=>a+b,0);
+ $("bar").innerHTML=[4,3,2,1,0].map(i=>`<i style="width:${s.cnt[i]/TOTAL*100}%;background:${i===4?"#fff":SC[i]}"></i>`).join("");
+ $("legend").innerHTML=[4,3,2,1,0].map(i=>`<span style="--c:${i===4?"#fff":SC[i]}">${STAGES[i]} ${s.cnt[i]}</span>`).join("")+`<span style="--c:transparent">Empty ${empty}</span>`;
+ return s;
+}
+
+// ---------- today ----------
+function card(d,s){
+ const id=sid(d,s),v=vid(id),st=stageOf(v);
+ if(st<0)return `<div class="vc"><div class="hd"><span class="no">Short ${s}</span></div><div class="empty">Empty slot<div class="row" style="justify-content:center;margin-top:10px"><button class="btn p" data-pick="${id}">Pick from idea bank</button><button class="btn" data-open="${id}">Write my own</button></div></div></div>`;
+ const next=st<4?`<button class="btn ${st===3?"g":"p"}" data-adv="${id}">${st===3?"Mark posted":"Next: "+STAGES[st+1]}</button>`:`<span class="pill" style="--c:var(--s4)"><i></i>Posted. Nice work.</span>`;
+ return `<div class="vc" style="--c:${SC[st]}"><div class="hd"><span class="no">Short ${s} · ${esc(LONG[st])}</span></div>
+ <h3>${esc(v.title||v.topic)}</h3>${v.hook?`<p class="hook">“${esc(v.hook)}”</p>`:""}
+ <div class="steps">${STAGES.map((n,i)=>`<button class="${i<=st?"on":""}" style="--c:${SC[st]}" data-set="${id}:${i}" aria-pressed="${i===st}">${n}</button>`).join("")}</div>
+ <div class="row">${next}<button class="btn" data-open="${id}">Open</button></div></div>`;
+}
+function renderToday(){
+ const t=todayIdx();let d,head,lead;
+ if(t<1){d=1;head=`Sprint starts in ${1-t} day${1-t===1?"":"s"}`;lead=`Get ahead now. Here's Day 1, ${fmt(dateOf(1))}.`}
+ else if(t>DAYS){d=DAYS;const s=stats();head=s.posted>=90?"You did it: 90 Shorts!":"Sprint finished";lead=`${s.posted} of 90 posted. Here's the last day.`}
+ else{d=t;head=`Day ${t} of 30`;lead=fmt(dateOf(t),{weekday:"long",day:"numeric",month:"long"})}
+ const left=[0,0,0,0,0,0];for(let s=1;s<=3;s++){const st=stageOf(vid(sid(d,s)));left[st+1]++}
+ const todo=[];if(left[0])todo.push([`${left[0]} empty`,"var(--se)"]);
+ for(let i=0;i<4;i++)if(left[i+1])todo.push([`${left[i+1]} at ${STAGES[i]}`,SC[i]]);
+ if(left[5])todo.push([`${left[5]} posted`,SC[4]]);
+ const nd=Math.min(d+1,DAYS);
+ $("v-today").innerHTML=`<h2 class="big">${esc(head)}</h2><p class="lead">${esc(lead)}</p>
+ <div class="left">${left[5]===3?`<span class="pill" style="--c:var(--s4)"><i></i>All 3 posted today. Streak safe.</span>`:todo.map(x=>`<span class="pill" style="--c:${x[1]}"><i></i>${x[0]}</span>`).join("")}</div>
+ <div class="cards">${[1,2,3].map(s=>card(d,s)).join("")}</div>
+ ${d<DAYS?`<h2 class="big" style="margin-top:26px;font-size:24px">Next up: Day ${nd}</h2><p class="lead">${fmt(dateOf(nd),{weekday:"long",day:"numeric",month:"long"})}</p><div class="slots">${[1,2,3].map(s=>chip(nd,s)).join("")}</div>`:""}`;
+}
+
+// ---------- calendar ----------
+function chip(d,s){
+ const id=sid(d,s),v=vid(id),st=stageOf(v);
+ if(st<0)return `<button class="chip e" data-open="${id}" data-slot="${id}"><span class="t">+ Empty</span><span class="s">Short ${s}</span></button>`;
+ return `<button class="chip" style="--c:${SC[st]}" data-open="${id}" data-slot="${id}"><span class="t">${esc(v.title||v.topic)}</span><span class="s">${STAGES[st]}</span></button>`;
+}
+function renderCal(){
+ const t=todayIdx(),s=stats();
+ $("days").innerHTML=Array.from({length:DAYS},(_,i)=>{const d=i+1,dt=dateOf(d);
+  return `<div class="day${d===t?" today":""}${d<t?" past":""}${s.dayDone(d)?" done":""}" id="day-${d}"><div class="dl"><small>${dt.toLocaleDateString(undefined,{weekday:"short"})}</small><b>${dt.getDate()}</b><small>Day ${d}</small></div><div class="slots">${[1,2,3].map(x=>chip(d,x)).join("")}</div></div>`}).join("");
+}
+
+// ---------- ideas ----------
+function renderIdeas(){
+ const list=Object.entries(I).map(([id,x])=>({id,...x})).filter(x=>showUsed||!x.usedIn).sort((a,b)=>(a.usedIn?1:0)-(b.usedIn?1:0)||String(a.createdAt||"").localeCompare(String(b.createdAt||"")));
+ $("toggleUsed").textContent=showUsed?"Hide used ideas":"Show used ideas";
+ $("ideaList").innerHTML=list.length?list.map(x=>`<div class="idea${x.usedIn?" used":""}" draggable="${!x.usedIn}" data-idea="${esc(x.id)}">
+  ${x.tag?`<span class="tag">${esc(x.tag)}</span>`:""}<h3>${esc(x.topic)}</h3>${x.hook?`<p>“${esc(x.hook)}”</p>`:""}
+  ${x.usedIn?`<p>Used in ${esc(slotName(x.usedIn))}</p>`:`<div class="row"><button class="btn p" data-next="${esc(x.id)}">Next empty slot</button><button class="btn" data-choose="${esc(x.id)}">Choose slot</button><button class="btn ghost" data-del="${esc(x.id)}" aria-label="Delete idea">Delete</button></div>`}</div>`).join(""):`<div class="empty">No ideas waiting. Add a ranking topic above.</div>`;
+}
+function slotName(id){const d=+id.slice(1,3),s=+id.slice(4);return `Day ${d}, Short ${s} (${fmt(dateOf(d))})`}
+function emptySlots(){const out=[];const t=Math.max(1,todayIdx());for(let d=1;d<=DAYS;d++)for(let s=1;s<=3;s++){const id=sid(d,s);if(stageOf(vid(id))<0)out.push({id,d,s,past:d<t})}return out.filter(x=>!x.past).concat(out.filter(x=>x.past))}
+function assign(ideaId,slot){
+ const x=I[ideaId];if(!x)return;
+ if(stageOf(vid(slot))>=0){toast("That slot already has a video");return}
+ const v=ensure(slot);Object.assign(v,{topic:x.topic,title:x.title||x.topic,hook:x.hook||"",stage:0,ideaId,items:Array.isArray(x.items)&&x.items.length===5?x.items.map(i=>({name:i.name||"",label:i.label||""})):blankItems()});
+ saveVideo(slot,true);
+ I[ideaId]={...x,usedIn:slot};persist("ideas",ideaId,{...I[ideaId]});
+ render();toast("Added to "+slotName(slot));
+}
+
+// ---------- editor ----------
+function openEd(id){
+ curEd=id;const v=ensure(id),d=v.day,st=stageOf(v)<0?0:v.stage|0;
+ $("edT").textContent=`Day ${d} · Short ${v.slot} · ${fmt(dateOf(d))}`;$("edS").textContent="";
+ $("edB").innerHTML=`<div class="steps" id="edSt">${STAGES.map((n,i)=>`<button type="button" data-es="${i}" class="${i<=st?"on":""}" style="--c:${SC[st]}">${n}</button>`).join("")}</div>
+ <label>Ranking topic<input id="fTopic" maxlength="140" placeholder="Top 5 fastest animals on Earth"></label>
+ <label>Title (what viewers see)<input id="fTitle" maxlength="100" placeholder="Top 5 fastest animals 🐆"></label>
+ <label>Hook line (first 2 seconds)<input id="fHook" maxlength="160" placeholder="Number 1 is faster than a race car"></label>
+ <div><div style="font-size:13px;font-weight:600;color:var(--mute);margin-bottom:6px">The countdown: item and on-screen label</div>
+ ${[4,3,2,1,0].map(i=>`<div class="rank${i===0?" one":""}" style="margin-bottom:6px"><span class="n">${i+1}</span><input data-it="${i}" data-k="name" placeholder="Item #${i+1}" maxlength="80" aria-label="Item ${i+1}"><input data-it="${i}" data-k="label" placeholder="Label e.g. 120 km/h" maxlength="60" aria-label="Label ${i+1}"></div>`).join("")}</div>
+ <label>Notes (clip sources, music, ideas)<textarea id="fNotes" maxlength="2000"></textarea></label>
+ <div class="row"><button class="btn" type="button" id="edCopy">Copy brief</button>${stageOf(V[id])<0?`<button class="btn" type="button" id="edPick">Pick from idea bank</button>`:""}<button class="btn ghost" type="button" id="edBack">Send back to idea bank</button><button class="btn ghost" type="button" id="edClear">Clear slot</button></div>
+ <button class="btn p" type="button" id="edDone">Done</button>`;
+ $("fTopic").value=v.topic||"";$("fTitle").value=v.title||"";$("fHook").value=v.hook||"";$("fNotes").value=v.notes||"";
+ document.querySelectorAll("#edB [data-it]").forEach(el=>{el.value=(v.items[+el.dataset.it]||{})[el.dataset.k]||""});
+ $("ed").showModal();
+}
+function closeEd(){if(curEd&&timers[curEd]){clearTimeout(timers[curEd]);saveVideo(curEd,true)}curEd=null;$("ed").close();render()}
+$("ed").addEventListener("input",e=>{
+ if(!curEd)return;const v=V[curEd],t=e.target;
+ if(t.id==="fTopic")v.topic=t.value;else if(t.id==="fTitle")v.title=t.value;else if(t.id==="fHook")v.hook=t.value;else if(t.id==="fNotes")v.notes=t.value;
+ else if(t.dataset.it){v.items[+t.dataset.it][t.dataset.k]=t.value}
+ saveVideo(curEd);
+});
+$("ed").addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b||!curEd)return;const id=curEd,v=V[id];
+ if(b.dataset.es){setStage(id,+b.dataset.es);const st=v.stage;document.querySelectorAll("#edSt button").forEach((x,i)=>{x.classList.toggle("on",i<=st);x.style.setProperty("--c",SC[st])})}
+ else if(b.id==="edDone"||b.id==="edX")closeEd();
+ else if(b.id==="edCopy"){const txt=brief(v);navigator.clipboard.writeText(txt).then(()=>toast("Brief copied"),()=>toast("Copy blocked by the browser"))}
+ else if(b.id==="edPick"){closeEd();openPicker("idea",id)}
+ else if(b.id==="edBack"){if(!(v.topic||v.title)){toast("Nothing to send back");return}
+  const nid=v.ideaId&&I[v.ideaId]?v.ideaId:"i"+Date.now().toString(36);
+  I[nid]={topic:v.topic||v.title,title:v.title,hook:v.hook,tag:(I[nid]||{}).tag||"",items:v.items,createdAt:(I[nid]||{}).createdAt||new Date().toISOString()};persist("ideas",nid,{...I[nid]});
+  clearSlot(id);toast("Back in the idea bank")}
+ else if(b.id==="edClear"){if(b.dataset.sure){clearSlot(id);toast("Slot cleared")}else{b.dataset.sure=1;b.textContent="Tap again to clear"}}
+});
+$("ed").addEventListener("cancel",e=>{e.preventDefault();closeEd()});
+function clearSlot(id){const v=V[id];if(v&&v.ideaId&&I[v.ideaId]&&I[v.ideaId].usedIn===id){const x={...I[v.ideaId]};delete x.usedIn;I[v.ideaId]=x;persist("ideas",v.ideaId,x)}clearTimeout(timers[id]);delete V[id];persist("videos",id,null);curEd=null;$("ed").close();render()}
+function brief(v){return `${v.title||v.topic}\nTopic: ${v.topic}\nHook: ${v.hook}\n`+[4,3,2,1,0].map(i=>`#${i+1} ${v.items[i].name}${v.items[i].label?" — "+v.items[i].label:""}`).join("\n")+(v.notes?`\nNotes: ${v.notes}`:"")}
+
+function setStage(id,st){
+ const v=ensure(id),was=v.stage|0;v.stage=st;if(st===4&&!v.postedAt)v.postedAt=new Date().toISOString();if(st<4)delete v.postedAt;
+ saveVideo(id,true);render();
+ if(st===4&&was!==4){const s=stats();const msg=s.posted===90?"90/90. Sprint complete!":s.posted%10===0?`${s.posted}/90 posted. Huge!`:s.dayDone(v.day)?`Day ${v.day} done! Streak: ${s.streak}`:`${s.posted}/90 posted`;toast(msg);boom()}
+}
+
+// ---------- picker ----------
+function openPicker(kind,arg){
+ let items;
+ if(kind==="slot"){$("pkT").textContent="Choose an empty slot";items=emptySlots().map(x=>`<button data-ps="${x.id}">${esc(slotName(x.id))}${x.past?" · past":""}</button>`)}
+ else{$("pkT").textContent="Pick an idea for "+slotName(arg);items=Object.entries(I).filter(([,x])=>!x.usedIn).map(([id,x])=>`<button data-pi="${esc(id)}"><b>${esc(x.topic)}</b>${x.tag?` <span class="tag">${esc(x.tag)}</span>`:""}</button>`)}
+ $("pkL").innerHTML=items.length?items.join(""):`<div class="empty">${kind==="slot"?"Every slot is filled!":"The idea bank is empty. Add ideas first."}</div>`;
+ $("pk").dataset.kind=kind;$("pk").dataset.arg=arg;$("pk").showModal();
+}
+$("pk").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const pk=$("pk");
+ if(b.id==="pkX"){pk.close();return}
+ if(b.dataset.ps){pk.close();assign(pk.dataset.arg,b.dataset.ps)}
+ if(b.dataset.pi){pk.close();assign(b.dataset.pi,pk.dataset.arg)}});
+
+// ---------- global clicks ----------
+document.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b||b.closest("dialog"))return;
+ if(b.dataset.open)openEd(b.dataset.open);
+ else if(b.dataset.pick)openPicker("idea",b.dataset.pick);
+ else if(b.dataset.adv){const v=vid(b.dataset.adv);setStage(b.dataset.adv,Math.min(4,(v.stage|0)+1))}
+ else if(b.dataset.set){const[id,i]=b.dataset.set.split(":");setStage(id,+i)}
+ else if(b.dataset.next){const e1=emptySlots()[0];if(!e1){toast("Every slot is filled!");return}assign(b.dataset.next,e1.id)}
+ else if(b.dataset.choose)openPicker("slot",b.dataset.choose);
+ else if(b.dataset.del){if(b.dataset.sure){delete I[b.dataset.del];persist("ideas",b.dataset.del,null);renderIdeas();toast("Idea deleted")}else{b.dataset.sure=1;b.textContent="Tap to confirm"}}
+ else if(b.id==="toggleUsed"){showUsed=!showUsed;renderIdeas()}
+});
+$("addIdea").addEventListener("submit",e=>{e.preventDefault();const topic=$("niTopic").value.trim();if(!topic)return;
+ const id="i"+Date.now().toString(36);I[id]={topic,hook:$("niHook").value.trim(),tag:$("niTag").value.trim(),createdAt:new Date().toISOString()};
+ persist("ideas",id,{...I[id]});e.target.reset();renderIdeas();toast("Idea added")});
+
+// ---------- drag and drop (desktop) ----------
+document.addEventListener("dragstart",e=>{const c=e.target.closest&&e.target.closest("[data-idea]");if(c){e.dataTransfer.setData("text/plain",c.dataset.idea);e.dataTransfer.effectAllowed="move";setTimeout(()=>{location.hash="calendar"},60)}});
+document.addEventListener("dragover",e=>{const s=e.target.closest&&e.target.closest("[data-slot]");if(s){e.preventDefault();s.classList.add("drop")}});
+document.addEventListener("dragleave",e=>{const s=e.target.closest&&e.target.closest("[data-slot]");if(s)s.classList.remove("drop")});
+document.addEventListener("drop",e=>{const s=e.target.closest&&e.target.closest("[data-slot]");if(!s)return;e.preventDefault();s.classList.remove("drop");const idea=e.dataTransfer.getData("text/plain");if(I[idea])assign(idea,s.dataset.slot)});
+
+// ---------- routing ----------
+function route(){const v=["today","calendar","ideas"].includes(location.hash.slice(1))?location.hash.slice(1):"today";
+ for(const k of ["today","calendar","ideas"])$("v-"+k).classList.toggle("hidden",k!==v);
+ document.querySelectorAll("nav a").forEach(a=>{if(a.dataset.v===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+ if(v==="calendar"){const t=todayIdx();const el=$("day-"+t);if(el&&!route.done){route.done=1;setTimeout(()=>el.scrollIntoView({block:"center"}),50)}}}
+addEventListener("hashchange",route);
+
+function render(){renderHead();renderToday();renderCal();renderIdeas()}
+
+// ---------- fx ----------
+let tt;function toast(m){const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),2600)}
+function boom(){
+ if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const c=$("fx"),x=c.getContext("2d");c.width=innerWidth;c.height=innerHeight;
+ const cols=["#ff0033","#ffd60a","#22c55e","#2fa8ff","#c77dff","#ffffff"];
+ const P=Array.from({length:120},()=>({x:innerWidth/2,y:innerHeight*.45,vx:(Math.random()-.5)*14,vy:Math.random()*-14-4,r:Math.random()*6+3,c:cols[Math.random()*6|0],a:Math.random()*6}));
+ let f=0;(function step(){x.clearRect(0,0,c.width,c.height);for(const p of P){p.vy+=.45;p.x+=p.vx;p.y+=p.vy;p.a+=.2;x.save();x.translate(p.x,p.y);x.rotate(p.a);x.fillStyle=p.c;x.fillRect(-p.r/2,-p.r/2,p.r,p.r*1.6);x.restore()}if(++f<90)requestAnimationFrame(step);else x.clearRect(0,0,c.width,c.height)})();
+}
+
+// ---------- data ----------
+route();render();
+const loadT=setTimeout(()=>{if(!loaded){$("status").textContent="Can't reach your saved data yet. Changes may not save until it connects.";$("status").hidden=false}},10000);
+(async()=>{
+ db=await claude.use("db");
+ if(!db){clearTimeout(loadT);$("status").textContent="Saving is off in this view. Open the app from Claude while signed in to keep your progress.";return}
+ let gotV=false,gotI=false;const ok=()=>{if(gotV&&gotI){loaded=true;clearTimeout(loadT);$("status").hidden=true}};
+ db.collection("videos").onSnapshot(snap=>{
+  for(const k in V)if(k!==curEd)delete V[k];
+  for(const d of snap.docs){if(d.id===curEd&&V[d.id])continue;const x=JSON.parse(JSON.stringify(d.data()));V[d.id]=x}
+  if(!snap.metadata.fromCache){gotV=true;ok()}render();
+ },e=>{clearTimeout(loadT);$("status").textContent="Lost connection to your saved data. Reload to try again.";$("status").hidden=false});
+ db.collection("ideas").onSnapshot(snap=>{
+  for(const k in I)delete I[k];for(const d of snap.docs)I[d.id]=JSON.parse(JSON.stringify(d.data()));
+  if(!snap.metadata.fromCache){gotI=true;ok()}renderHead();renderIdeas();
+ },e=>{});
+})();
+}
+</script>
+</body>
+</html>
