@@ -9,5 +9,5 @@ window.SHORTS_CONFIG = {
 
 // Optional: lets you upload clips straight to one Google Drive folder from the app.
 // Paste your Google OAuth Client ID here (see SETUP.md, part 3). Leave as is to skip.
-window.SHORTS_CONFIG.googleClientId = "YOUR_GOOGLE_CLIENT_ID";
+window.SHORTS_CONFIG.googleClientId = "363613974903-k6a5tvmtj14f6167nohv6fc8aa71o9fe.apps.googleusercontent.com";
 window.SHORTS_CONFIG.driveFolderName = "Shorts raw clips";
