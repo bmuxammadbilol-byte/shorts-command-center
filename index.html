@@ -2,9 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shorts command center</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shorts</title>
 <meta name="claude:search" content="A planner app for a 30-day YouTube Shorts sprint of 90 Top 5 ranking videos, three a day. You move each video through Idea, Script, Clips, Edited and Posted, see today's three videos, track a posting streak and plan every slot's countdown list. Bold red and black content-creator dashboard, like a production board or kanban tracker for short-form video.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<meta name="apple-mobile-web-app-title" content="Shorts">
+<meta name="application-name" content="Shorts">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ff0033">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -19,7 +28,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .big{font-family:Anton,Impact,sans-serif;letter-spacing:.01em;font-weight:400}
-header{background:var(--red);color:#fff;padding:18px 16px 20px}
+header{background:var(--red);color:#fff;padding:calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 20px calc(16px + env(safe-area-inset-left))}
 .wrap{max-width:900px;margin:0 auto}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 h1{margin:0;font-size:clamp(26px,6vw,40px);line-height:1.05}
@@ -137,7 +146,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 <header>
  <div class="wrap">
   <div class="top">
-   <div><h1 class="big">Shorts command center</h1><div class="sub">90 ranking Shorts · 3 a day · 25 Dec to 23 Jan</div></div>
+   <div><h1 class="big">Shorts</h1><div class="sub">90 ranking Shorts · 3 a day · 25 Dec to 23 Jan</div></div>
    <button class="btn out hidden" id="signOut">Sign out</button>
   </div>
   <div class="stats">
