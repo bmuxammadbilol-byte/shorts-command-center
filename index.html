@@ -634,13 +634,19 @@ async function pushState(){
 }
 async function renderNotif(){
  const box=$("notifBox");if(!box)return;
- const cfg=window.SHORTS_CONFIG||{};
- if(!PUSH.sb||!cfg.vapidPublicKey){box.classList.add("hidden");return}
+ if(!PUSH.sb){box.classList.add("hidden");return}
  box.classList.remove("hidden");
  const st=await pushState();
  const msg={addhome:"On iPhone, add this app to your Home Screen first (Share, then Add to Home Screen), then open it from there and come back here.",unsupported:"This browser can't receive push notifications.",denied:"Notifications are blocked for this app. Allow them in your phone's settings, then reload.",off:"Notifications are off on this device.",on:"Notifications are on for this device."}[st];
  $("nState").textContent=msg;
  $("nBtns").innerHTML=st==="off"?`<button class="btn p" type="button" id="nOn">Turn on notifications</button>`:st==="on"?`<button class="btn" type="button" id="nTest">Send a test</button><button class="btn ghost" type="button" id="nOff">Turn off</button>`:"";
+}
+async function vapidKey(){
+ const c=window.SHORTS_CONFIG||{};if(c.vapidPublicKey)return c.vapidPublicKey;
+ const k=localStorage.getItem("shorts.vapid");if(k)return k;
+ const {data,error}=await PUSH.sb.functions.invoke("notify",{body:{vapid:true}});
+ if(error||!data||!data.key)throw new Error("notification server isn't set up yet");
+ localStorage.setItem("shorts.vapid",data.key);return data.key;
 }
 async function enablePush(){
  try{
@@ -648,7 +654,7 @@ async function enablePush(){
   if(perm!=="granted"){toast("Notifications not allowed");renderNotif();return}
   const reg=await navigator.serviceWorker.ready;
   let sub=await reg.pushManager.getSubscription();
-  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(window.SHORTS_CONFIG.vapidPublicKey)});
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(await vapidKey())});
   const j=sub.toJSON();
   const {error}=await PUSH.sb.from("push_subs").upsert({owner:PUSH.uid,endpoint:j.endpoint,sub:j},{onConflict:"endpoint"});
   if(error)throw error;

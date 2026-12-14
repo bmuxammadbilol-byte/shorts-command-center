@@ -1,15 +1,31 @@
 // Supabase Edge Function "notify": sends Web Push reminders for the Shorts sprint.
-// Runs every 5 minutes from pg_cron (see ../../push.sql). Secrets needed on the function:
-//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CRON_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
-// Turn OFF "Verify JWT" for this function: it checks CRON_SECRET or the signed-in user itself.
+// Runs every 5 minutes from pg_cron (see ../../push.sql). Only secret to set: GOOGLE_CLIENT_SECRET.
+// The cron password and the push (VAPID) keys live in public.app_config; the keys are made on first use.
+// Turn OFF "Verify JWT" for this function: it checks the cron password or the signed-in user itself.
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const sb = createClient(URL_, KEY, { auth: { persistSession: false } });
-webpush.setVapidDetails("https://bmuxammadbilol-byte.github.io/shorts-command-center/",
-  Deno.env.get("VAPID_PUBLIC_KEY")!, Deno.env.get("VAPID_PRIVATE_KEY")!);
+const GOOGLE_ID = Deno.env.get("GOOGLE_CLIENT_ID") || "363613974903-k6a5tvmtj14f6167nohv6fc8aa71o9fe.apps.googleusercontent.com";
+
+async function conf(key: string) {
+  const { data } = await sb.from("app_config").select("value").eq("key", key).maybeSingle();
+  return data?.value as string | undefined;
+}
+let vapidPub = "";
+async function vapid() {
+  if (vapidPub) return vapidPub;
+  let pub = await conf("vapid_public"), priv = await conf("vapid_private");
+  if (!pub || !priv) {
+    const k = webpush.generateVAPIDKeys();
+    await sb.from("app_config").upsert([{ key: "vapid_public", value: k.publicKey }, { key: "vapid_private", value: k.privateKey }], { onConflict: "key", ignoreDuplicates: true });
+    pub = await conf("vapid_public"); priv = await conf("vapid_private");
+  }
+  webpush.setVapidDetails("https://bmuxammadbilol-byte.github.io/shorts-command-center/", pub!, priv!);
+  return (vapidPub = pub!);
+}
 
 const TZ = 3; // Istanbul, UTC+3
 const STAGES = ["Idea", "Script", "Clips", "Edited", "Posted"];
@@ -73,7 +89,7 @@ async function statsMsg(owner: string, rows: { id: string; data: any }[], now: n
   const { data: tok } = await sb.from("google_tokens").select("refresh_token,last").eq("owner", owner).eq("kind", "yt").maybeSingle();
   if (!tok) return null;
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: Deno.env.get("GOOGLE_CLIENT_ID")!, client_secret: Deno.env.get("GOOGLE_CLIENT_SECRET")!, refresh_token: tok.refresh_token, grant_type: "refresh_token" }) });
+    body: new URLSearchParams({ client_id: GOOGLE_ID, client_secret: Deno.env.get("GOOGLE_CLIENT_SECRET")!, refresh_token: tok.refresh_token, grant_type: "refresh_token" }) });
   const t = (await r.json()).access_token; if (!t) return null;
   const H = { Authorization: "Bearer " + t };
   const ch = await (await fetch("https://www.googleapis.com/youtube/v3/channels?part=statistics&mine=true", { headers: H })).json();
@@ -110,6 +126,9 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   let body: any = {}; try { body = await req.json(); } catch (_) {}
 
+  const pub = await vapid();
+  if (body.vapid) return new Response(JSON.stringify({ key: pub }), { headers: cors });
+
   // Test push for the signed-in user
   if (body.test) {
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer /i, "");
@@ -119,7 +138,8 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ sent: n }), { headers: cors });
   }
 
-  if (req.headers.get("x-cron-secret") !== Deno.env.get("CRON_SECRET")) return new Response("forbidden", { status: 403, headers: cors });
+  const cron = await conf("cron_secret");
+  if (!cron || req.headers.get("x-cron-secret") !== cron) return new Response("forbidden", { status: 403, headers: cors });
   const now = Date.now();
   const { data: subs } = await sb.from("push_subs").select("owner");
   const owners = [...new Set((subs || []).map((s: any) => s.owner))];

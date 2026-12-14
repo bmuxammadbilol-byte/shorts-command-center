@@ -1,10 +1,10 @@
 // Supabase Edge Function "google": keeps a long-lived Google key (refresh token) for the signed-in user,
 // so the app stays connected to YouTube and Drive after it's closed.
-// Secrets needed on the function: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET. Leave "Verify JWT" ON.
+// Secret needed: GOOGLE_CLIENT_SECRET (GOOGLE_CLIENT_ID optional). Leave "Verify JWT" ON.
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const CID = Deno.env.get("GOOGLE_CLIENT_ID")!, SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
+const CID = Deno.env.get("GOOGLE_CLIENT_ID") || "363613974903-k6a5tvmtj14f6167nohv6fc8aa71o9fe.apps.googleusercontent.com", SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Content-Type": "application/json" };
 const json = (o: unknown) => new Response(JSON.stringify(o), { headers: cors });
 

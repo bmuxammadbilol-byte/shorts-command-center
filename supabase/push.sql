@@ -1,5 +1,5 @@
 -- Push notifications + Google connection. Run once in Supabase: SQL Editor → New query → paste → Run.
--- Before running, replace CRON_SECRET_HERE with the same secret you set on the notify function.
+-- Nothing to fill in: the cron password and push keys are made inside your database.
 
 create table if not exists public.push_subs (
   owner uuid not null default auth.uid() references auth.users on delete cascade,
@@ -33,6 +33,13 @@ create table if not exists public.google_tokens (
 );
 alter table public.google_tokens enable row level security;
 
+-- Private settings for the server functions (cron password, push keys). Nobody can read this from the app.
+create extension if not exists pgcrypto;
+create table if not exists public.app_config (key text primary key, value text not null);
+alter table public.app_config enable row level security;
+insert into public.app_config (key, value) values ('cron_secret', encode(extensions.gen_random_bytes(24), 'hex'))
+  on conflict (key) do nothing;
+
 -- Run the notify function every 5 minutes
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
@@ -40,7 +47,8 @@ select cron.unschedule('shorts-notify') where exists (select 1 from cron.job whe
 select cron.schedule('shorts-notify', '*/5 * * * *', $$
   select net.http_post(
     url := 'https://vxvuvodxcxjlescxhfgq.supabase.co/functions/v1/notify',
-    headers := '{"Content-Type":"application/json","x-cron-secret":"CRON_SECRET_HERE"}'::jsonb,
+    headers := jsonb_build_object('Content-Type', 'application/json',
+      'x-cron-secret', (select value from public.app_config where key = 'cron_secret')),
     body := '{}'::jsonb
   );
 $$);
