@@ -382,18 +382,20 @@ async function srvToken(kind){
   if(error){if(SRV.deployed===null)SRV.deployed=false;return null}
   SRV.deployed=true;
   if(data&&data.access_token){setTok(kind,data.access_token,data.expires_in||3500);return data.access_token}
+  // The server holds no long-lived key: forget any short-lived one so the app shows "Connect" once more.
+  if(data&&(data.error==="none"||data.error==="reconnect"))setTok(kind,null,0);
  }catch(e){}
  return null;
 }
 // Token for background use: cached, else from the server. Returns null if the person must tap Connect.
 async function ensureTok(kind){const T=TOK[kind];if(T.t&&Date.now()<T.exp-60000)return T.t;return await srvToken(kind)}
 // Restore both connections after sign-in, without popups.
-async function restoreG(){await Promise.all([ensureTok("yt"),ensureTok("drive")]);if(curEd){renderUp();renderYT()}renderStats();if(location.hash==="#stats"&&!A.data&&tokOk("yt"))loadStats()}
+async function restoreG(){await Promise.all([srvToken("yt"),srvToken("drive")]);if(curEd){renderUp();renderYT()}renderStats();if(location.hash==="#stats"&&!A.data&&tokOk("yt"))loadStats()}
 // Interactive connect: must run straight from a tap (opens Google's popup).
 function connectG(kind){
  return new Promise((ok,no)=>{
   if(!GD.on)return no(new Error("Google isn't loaded yet"));
-  if(SRV.deployed){
+  if(SRV.deployed!==false&&PUSH.sb){
    const cc=google.accounts.oauth2.initCodeClient({client_id:GD.cfg.googleClientId,scope:G_SCOPES[kind],ux_mode:"popup",
     callback:async r=>{
      if(r.error)return no(new Error(r.error_description||r.error));
