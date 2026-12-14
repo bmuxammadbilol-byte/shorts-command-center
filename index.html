@@ -307,6 +307,9 @@ function renderCal(){
 }
 
 // ---------- editor ----------
+const CHECKS=[["vo","My own voiceover or commentary is on it"],["txt","My countdown, labels and edits are on screen"],["mix","Clips are short parts, not whole videos"],["cred","Sources are saved (credits)"]];
+const chkDone=v=>CHECKS.every(([k])=>v.check&&v.check[k]);
+function findUrl(kind,v,i){const q=[(v.items[i]||{}).name,v.topic].filter(Boolean).join(" ")||"funny fails";return kind==="tt"?"https://www.tiktok.com/search/video?q="+encodeURIComponent(q):"https://www.youtube.com/results?search_query="+encodeURIComponent(q+" funny")+"&sp=EgIYAQ%253D%253D"}
 function openEd(id){
  curEd=id;const v=ensure(id),d=v.day,st=stageOf(v)<0?0:v.stage|0;
  $("edT").textContent=`Day ${d} · Short ${v.slot} · ${fmt(dateOf(d))} · ${timeLabel(d,v.slot)}`;$("edS").textContent="";
@@ -316,11 +319,18 @@ function openEd(id){
  <label>Hook line (first 2 seconds)<input id="fHook" maxlength="160" placeholder="Number 1 had me crying laughing"></label>
  <div><div style="font-size:13px;font-weight:600;color:var(--mute);margin-bottom:6px">The countdown: item and on-screen label</div>
  ${[4,3,2,1,0].map(i=>`<div class="rank${i===0?" one":""}" style="margin-bottom:6px"><span class="n">${i+1}</span><input data-it="${i}" data-k="name" placeholder="Item #${i+1}" maxlength="80" aria-label="Item ${i+1}"><input data-it="${i}" data-k="label" placeholder="Label e.g. Wait for it" maxlength="60" aria-label="Label ${i+1}"></div>`).join("")}</div>
+ <details class="more" style="margin-top:0;padding-top:0;border:0"><summary>Find clips &amp; save credits</summary>
+ <p class="hook" style="margin:0 0 8px">Search each item, then paste where the clip came from. Credits are added to the YouTube description for you.</p>
+ ${[4,3,2,1,0].map(i=>`<div style="display:grid;grid-template-columns:34px minmax(0,1fr);gap:6px;align-items:center;margin-bottom:8px"><b style="color:var(--red);text-align:center">#${i+1}</b><div class="row" style="gap:6px;margin:0"><button class="btn" type="button" data-find="yt" data-fi="${i}">YouTube</button><button class="btn" type="button" data-find="tt" data-fi="${i}">TikTok</button><input data-it="${i}" data-k="src" placeholder="Source link or @creator" maxlength="300" style="flex:1 1 160px" aria-label="Source for item ${i+1}"></div></div>`).join("")}
+ </details>
  <div><div style="font-size:13px;font-weight:600;color:var(--mute);margin-bottom:6px">Clips and raw videos</div>
  <div class="clips" id="clipList"></div>
  <div class="up" id="upState"></div>
  <div class="row" style="margin-top:6px"><span id="upWrap" style="display:contents"></span>
  <input id="clipUrl" type="url" placeholder="Or paste a link (Drive, YouTube, TikTok…)" style="flex:1 1 200px"><button class="btn" type="button" id="clipAdd">Add link</button></div></div>
+ <div class="yt" id="chkBox"><div style="font-size:13px;font-weight:600;color:var(--mute)">Before you upload (keeps you monetizable)</div>
+ ${CHECKS.map(([k,l])=>`<label style="display:flex;gap:10px;align-items:flex-start;font-weight:500"><input type="checkbox" data-chk="${k}" style="width:22px;height:22px;flex:none;margin-top:1px"> <span>${l}</span></label>`).join("")}
+ </div>
  <div id="ytBox"></div>
  <label>Notes (sound effects, music, ideas)<textarea id="fNotes" maxlength="2000"></textarea></label>
  <div class="row"><button class="btn" type="button" id="edCopy">Copy brief</button><button class="btn ghost" type="button" id="edClear">Clear slot</button></div>
@@ -328,17 +338,21 @@ function openEd(id){
  renderClips();renderUp();renderYT();
  $("fTopic").value=v.topic||"";$("fTitle").value=v.title||"";$("fHook").value=v.hook||"";$("fNotes").value=v.notes||"";
  document.querySelectorAll("#edB [data-it]").forEach(el=>{el.value=(v.items[+el.dataset.it]||{})[el.dataset.k]||""});
+ document.querySelectorAll("#edB [data-chk]").forEach(el=>{el.checked=!!(v.check&&v.check[el.dataset.chk])});
  $("ed").showModal();
 }
 function closeEd(){if(curEd&&timers[curEd]){clearTimeout(timers[curEd]);saveVideo(curEd,true)}curEd=null;$("ed").close();render()}
 $("ed").addEventListener("input",e=>{
  if(!curEd)return;const v=V[curEd],t=e.target;
  if(t.id==="fTopic")v.topic=t.value;else if(t.id==="fTitle")v.title=t.value;else if(t.id==="fHook")v.hook=t.value;else if(t.id==="fNotes")v.notes=t.value;
- else if(t.dataset.it){v.items[+t.dataset.it][t.dataset.k]=t.value}else return;
+ else if(t.dataset.it){v.items[+t.dataset.it][t.dataset.k]=t.value}
+ else if(t.dataset.chk){v.check=Object.assign({},v.check,{[t.dataset.chk]:t.checked})}
+ else return;
  saveVideo(curEd);
 });
 $("ed").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||!curEd)return;const id=curEd,v=V[id];
+ if(b.dataset.find){window.open(findUrl(b.dataset.find,v,+b.dataset.fi),"_blank","noopener");return}
  if(b.dataset.es){setStage(id,+b.dataset.es);const st=v.stage;document.querySelectorAll("#edSt button").forEach((x,i)=>{x.classList.toggle("on",i<=st);x.style.setProperty("--c",SC[st])})}
  else if(b.id==="edDone"||b.id==="edX")closeEd();
  else if(b.id==="gdConnect"){connectG("drive").then(()=>{renderUp();toast("Drive connected")},e=>toast("Drive not connected: "+e.message))}
@@ -479,13 +493,15 @@ function renderYT(){
 }
 let ytBusy=false;
 async function ytUpload(id,file){
- if(ytBusy){toast("A YouTube upload is already running");return}ytBusy=true;
+ if(ytBusy){toast("A YouTube upload is already running");return}
+ if(!chkDone(ensure(id))&&!confirm("The 'Before you upload' checklist isn't finished. YouTube often refuses monetization for re-uploaded clips without your own voice and edits. Upload anyway?"))return;ytBusy=true;
  const v=ensure(id),st=m=>{if(curEd===id&&$("ytState"))$("ytState").innerHTML=m};
  try{
   const t=await gdToken();
   const when=whenFor(v),future=when.getTime()>Date.now()+15*60000;
   const title=(v.title||v.topic||`Top 5 – Day ${v.day}`).slice(0,100);
-  const desc=[v.hook,"",...[4,3,2,1,0].map(i=>v.items[i]&&v.items[i].name?`#${i+1} ${v.items[i].name}`:"").filter(Boolean),"","#shorts"].join("\n").replace(/[<>]/g,"");
+  const cred=[4,3,2,1,0].map(i=>v.items[i]&&v.items[i].src?`#${i+1}: ${v.items[i].src}`:"").filter(Boolean);
+  const desc=[v.hook,"",...[4,3,2,1,0].map(i=>v.items[i]&&v.items[i].name?`#${i+1} ${v.items[i].name}`:"").filter(Boolean),...(cred.length?["","Credits:",...cred]:[]),"","#shorts #funny #top5"].join("\n").replace(/[<>]/g,"").slice(0,4900);
   const meta={snippet:{title,description:desc,categoryId:"23",tags:["shorts","top 5","funny"]},status:{privacyStatus:future?"private":"public",selfDeclaredMadeForKids:false,...(future?{publishAt:when.toISOString()}:{})}};
   st("Starting upload…");
   const init=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",{method:"POST",
@@ -534,8 +550,10 @@ async function loadStats(){
    gget(base+"&metrics=views&dimensions=insightTrafficSourceType&sort=-views",t),
    gget(base+"&metrics=views&dimensions=country&sort=-views&maxResults=8",t),
    gget(base+"&metrics=views&dimensions=deviceType&sort=-views",t),
-   gget(base+"&metrics=viewerPercentage&dimensions=ageGroup,gender&sort=ageGroup",t)];
-  const [ch,tot,daily,traffic,country,device,demo]=(await Promise.allSettled(q)).map(r=>r.status==="fulfilled"?r.value:null);
+   gget(base+"&metrics=viewerPercentage&dimensions=ageGroup,gender&sort=ageGroup",t),
+   gget(`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=${ymd(new Date(Date.now()-89*864e5))}&endDate=${e0}&metrics=views&dimensions=day,creatorContentType&sort=day`,t),
+   gget(`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=${ymd(new Date(Date.now()-89*864e5))}&endDate=${e0}&metrics=views,subscribersGained,subscribersLost&dimensions=day&sort=day`,t)];
+  const [ch,tot,daily,traffic,country,device,demo,sh90,all90]=(await Promise.allSettled(q)).map(r=>r.status==="fulfilled"?r.value:null);
   if(!ch&&!tot)throw new Error((await Promise.allSettled(q.slice(0,2)))[0].reason?.message||"Couldn't reach YouTube");
   let vids={},per={},all=[];
   const up=ch&&ch.items&&ch.items[0]&&ch.items[0].contentDetails&&ch.items[0].contentDetails.relatedPlaylists&&ch.items[0].contentDetails.relatedPlaylists.uploads;
@@ -544,7 +562,7 @@ async function loadStats(){
   for(let i=0;i<want.length;i+=50){const chunk=want.slice(i,i+50).map(x=>[0,x]);try{const r=await gget("https://www.googleapis.com/youtube/v3/videos?part=statistics,status,snippet,contentDetails&id="+chunk.map(x=>x[1]).join(","),t);for(const it of r.items||[])vids[it.id]=it}catch(e){}}
   for(let i=0;i<want.length;i+=200){try{const r=await gget(`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=2015-01-01&endDate=${e0}&metrics=views,averageViewPercentage,averageViewDuration,shares,subscribersGained&dimensions=video&filters=video==${want.slice(i,i+200).join(",")}`,t);for(const row of r.rows||[])per[row[0]]={avgPct:row[2],avgDur:row[3],shares:row[4],subs:row[5]}}catch(e){}}
   for(const [slot,yid] of ids){const it=vids[yid];const v=V[slot];if(it&&it.status&&it.status.privacyStatus==="public"&&(v.stage|0)<4){v.stage=4;v.postedAt=v.postedAt||it.snippet.publishedAt;saveVideo(slot,true)}}
-  A.data={c:ch&&ch.items&&ch.items[0],tot:rows2obj(tot),daily,traffic,country,device,demo,ids,vids,per,all:all.length?all:ids.map(x=>x[1]),at:new Date(),range:[s0,e0]};A.avg=chanAvg(A.data);render();
+  A.data={c:ch&&ch.items&&ch.items[0],tot:rows2obj(tot),daily,traffic,country,device,demo,ids,vids,per,all:all.length?all:ids.map(x=>x[1]),at:new Date(),range:[s0,e0]};A.avg=chanAvg(A.data);A.goal=goalData(sh90,all90);render();
  }catch(e){A.err=e.message}
  A.busy=false;renderStats();
 }
@@ -565,6 +583,26 @@ function chanAvg(D){
  return{n:rows.length,views:m(r=>r.v),likes:m(r=>r.l),comments:m(r=>r.c),pct:m(r=>r.pct),dur:m(r=>r.dur),shares:m(r=>r.sh),subs:m(r=>r.sub),likeRate:m(r=>r.l/r.v*100)};
 }
 const cmp=(x,avg)=>{if(x==null||avg==null||!avg||isNaN(x))return "";const d=(x-avg)/avg*100;if(Math.abs(d)<5)return `<small style="display:block;color:var(--mute)">≈ your average</small>`;return `<small style="display:block;margin-top:2px;color:${d>0?"#2fb170":"var(--red)"}">${d>0?"▲":"▼"} ${Math.round(Math.abs(d))}% vs your average</small>`};
+// Monetization goal (YouTube Partner Program, Shorts path). Checked Dec 2026:
+// ads: 1,000 subs + 10M Shorts views in 90 days, rising to 20M for new applicants from 1 Feb 2027.
+// fan funding (memberships, Super Thanks): 500 subs + 3M Shorts views in 90 days.
+function goalData(sh,all){
+ let rows=[],shortsOnly=false;
+ if(sh&&sh.rows&&sh.rows.length){shortsOnly=true;const by={};for(const [d,typ,v] of sh.rows){if(String(typ).toLowerCase()==="shorts")by[d]=(by[d]||0)+v}rows=Object.entries(by).sort()}
+ else if(all&&all.rows)rows=all.rows.map(r=>[r[0],r[1]]);
+ const v90=rows.reduce((a,r)=>a+r[1],0),last7=rows.slice(-7).reduce((a,r)=>a+r[1],0)/7;
+ const sr=(all&&all.rows)||[];const sub7=sr.slice(-7).reduce((a,r)=>a+(r[2]||0)-(r[3]||0),0)/7;
+ return{v90,perDay:last7,subPerDay:sub7,shortsOnly};
+}
+function goalCard(D){
+ const G=A.goal;if(!G)return "";
+ const subs=+(D.c&&D.c.statistics&&D.c.statistics.subscriberCount)||0;
+ const adsViews=Date.now()<Date.UTC(2027,1,1)?10e6:20e6;
+ const eta=(left,perDay)=>left<=0?"done ✓":perDay>0?(()=>{const d=Math.ceil(left/perDay);return d>730?"over 2 years at this pace":"about "+(d<60?d+" days":Math.round(d/30)+" months")+" at this pace"})():"no growth yet this week";
+ const bar=(now,goal,label,pace,note)=>{const pc=Math.min(100,now/goal*100);return `<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><span><b>${nf(now)}</b> / ${nf(goal)} ${label}</span><small style="color:var(--mute);text-align:right">${now>=goal?"done ✓":nf(goal-now)+" left"}</small></div><div style="background:var(--se);border-radius:8px;height:12px;overflow:hidden;margin-top:4px"><div style="height:100%;width:${pc}%;background:${pc>=100?"#2fb170":"var(--red)"}"></div></div><small style="color:var(--mute)">${now>=goal?"done ✓":note||eta(goal-now,pace)}</small></div>`};
+ const tier=(name,sub,views,what)=>`<div class="yt" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${name}</b><small style="color:var(--mute)">${what}</small></div>${bar(subs,sub,"subscribers",G.subPerDay)}${bar(G.v90,views,"Shorts views (90 days)",null,`need ~${nf(Math.ceil(views/90))}/day, now ${nf(Math.round(G.perDay))}/day`)}</div>`;
+ return H2("Road to monetization")+tier("Step 1: Fan funding",500,3e6,"memberships, Super Thanks")+tier("Step 2: Ad money",1000,adsViews,"share of Shorts ad revenue")+`<p class="hook" style="margin:6px 0 0">${adsViews===10e6?"From 1 Feb 2027 new applicants need 20M Shorts views for ads. ":""}Views count over a rolling 90 days, so keep posting. YouTube counts only "qualified" views, so treat this as an estimate.${G.shortsOnly?"":" (Showing all views: Shorts-only numbers weren't available.)"}</p>`;
+}
 const H2=t=>`<h2 class="big" style="font-size:24px;margin-top:24px">${t}</h2>`;
 function renderStats(){
  const el=$("v-stats");if(!el)return;
@@ -587,6 +625,7 @@ function renderStats(){
   const latest=allv.filter(x=>x.status==="public").sort((a,b)=>new Date(b.pub)-new Date(a.pub)).slice(0,5);
   h+=H2("Latest videos");
   h+=latest.length?`<div class="vlist">${latest.map(x=>`<button class="vrow" data-vy="${esc(x.id)}" style="text-align:left;font:inherit;color:inherit;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px"><span style="min-width:0"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700">${esc(x.title)}</span><small>${x.pub?ago(new Date(x.pub)):""}</small></span><span style="text-align:right;font-size:20px"><b>${nf(x.views)}</b><small style="display:block;font-size:12px">views</small></span></button>`).join("")}</div>`:`<p class="lead">No public videos yet.</p>`;
+  h+=goalCard(D);
   // Everything else, collapsed
   const netS=(T.subscribersGained||0)-(T.subscribersLost||0);
   let more=`<div class="row" role="group" aria-label="Date range">${RNG.map(([kk,l])=>`<button class="btn ${A.range===kk?"p":""}" data-rng="${kk}">${l}</button>`).join("")}</div>`;
