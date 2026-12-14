@@ -116,6 +116,12 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .up progress{width:100%;height:8px}
 .fbtn{position:relative;overflow:hidden}
 .fbtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.more{margin-top:22px;border-top:1px solid var(--line);padding-top:6px}
+.more>summary{cursor:pointer;font-weight:700;padding:12px 0;list-style:none;color:var(--mute)}
+.more>summary::-webkit-details-marker{display:none}
+.more>summary::after{content:" ▾"}
+.more[open]>summary::after{content:" ▴"}
+.kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
 .kpi b{display:block;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:32px;line-height:1.1}
@@ -499,7 +505,7 @@ async function ytUpload(id,file){
 }
 
 // ---------- analytics ----------
-const A={data:null,busy:false,err:"",range:"28",detail:null};
+const A={data:null,busy:false,err:"",range:"28",detail:null,more:false};
 const nf=n=>n==null||isNaN(n)?"–":Number(n).toLocaleString(undefined,{maximumFractionDigits:1});
 const secs=s=>s==null?"–":(s>=60?Math.floor(s/60)+"m ":"")+Math.round(s%60)+"s";
 async function gget(url,t){const r=await fetch(url,{headers:{Authorization:"Bearer "+t}});const j=await r.json();if(!r.ok)throw new Error(j.error&&j.error.message||("Request failed "+r.status));return j}
@@ -566,38 +572,45 @@ function renderStats(){
  if(!GD.on){el.innerHTML=`<h2 class="big">Analytics</h2><p class="lead">Add your Google Client ID to config.js to see your channel stats here.</p>`;return}
  const RNG=[["7","7 days"],["28","28 days"],["90","90 days"],["sprint","Sprint"]];
  let h=`<h2 class="big">Analytics</h2>
- <div class="row" role="group" aria-label="Date range">${RNG.map(([k,l])=>`<button class="btn ${A.range===k?"p":""}" data-rng="${k}">${l}</button>`).join("")}</div>
- <div class="row" style="margin-top:8px">${tokOk("yt")?`<button class="btn" id="stRefresh"${A.busy?" disabled":""}>${A.busy?"Loading…":"Refresh"}</button>`:`<button class="btn p" id="stConnect">Connect YouTube</button>`}${A.data?`<span class="up" style="align-self:center">Updated ${A.data.at.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})} · ${esc(A.data.range[0])} to ${esc(A.data.range[1])}</span>`:""}</div>`;
+ <div class="row" style="margin-top:4px">${tokOk("yt")?`<button class="btn" id="stRefresh"${A.busy?" disabled":""}>${A.busy?"Loading…":"Refresh"}</button>`:`<button class="btn p" id="stConnect">Connect YouTube</button>`}${A.data?`<span class="up" style="align-self:center">Updated ${A.data.at.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})}</span>`:""}</div>`;
  if(A.err)h+=`<p class="note" style="margin-top:12px">Couldn't load stats: ${esc(A.err)}</p>`;
  const D=A.data;
  if(D){
   const T=D.tot,st=D.c&&D.c.statistics||{};
   const k=(v,l)=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
-  h+=`<div class="kpis">${k(nf(T.views),"views")}${k(nf((T.estimatedMinutesWatched||0)/60),"watch hours")}${k(secs(T.averageViewDuration),"avg view duration")}${k(T.averageViewPercentage==null?"–":nf(T.averageViewPercentage)+"%","avg % viewed")}${k(((T.subscribersGained||0)-(T.subscribersLost||0)>=0?"+":"")+nf((T.subscribersGained||0)-(T.subscribersLost||0)),"net subscribers")}${k(st.hiddenSubscriberCount?"hidden":nf(st.subscriberCount),"subscribers now")}${k(nf(T.likes),"likes")}${k(nf(T.comments),"comments")}${k(nf(T.shares),"shares")}${k(nf(st.videoCount),"videos on channel")}</div>`;
   const dr=D.daily&&D.daily.rows||[];
-  h+=H2("Daily views")+vChart(dr,1,"Daily views");
-  h+=H2("Daily subscribers")+vChart(dr.map(r=>[r[0],Math.max(0,r[3]-r[4])]),1,"New subscribers (net)");
-  const list=D.ids.map(([slot,yid])=>{const it=D.vids[yid]||{},s=it.statistics||{},p=D.per[yid]||{},v=V[slot]||{};return{slot,yid,title:v.title||v.topic||(it.snippet&&it.snippet.title)||yid,views:+s.viewCount||0,likes:+s.likeCount||0,comments:+s.commentCount||0,avg:p.avgPct,dur:p.avgDur,shares:p.shares,subs:p.subs,status:it.status&&it.status.privacyStatus}}).sort((a,b)=>b.views-a.views);
+  const wk=dr.slice(-7).reduce((a,r)=>a+(r[3]||0)-(r[4]||0),0);
+  // Default view: subscribers + latest 5 videos
+  h+=`<div class="kpis k4">${k(st.hiddenSubscriberCount?"hidden":nf(st.subscriberCount),"subscribers")}${k((wk>=0?"+":"")+nf(wk),"new this week")}</div>`;
+  const ago=d=>{const m=(Date.now()-d)/6e4;return m<60?Math.max(1,Math.round(m))+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" d ago"};
+  const allv=(D.all||[]).filter(id=>D.vids[id]).map(id=>{const it=D.vids[id],s=it.statistics||{},p=D.per[id]||{};return{id,title:(V[slotOf(id)]||{}).title||it.snippet.title,pub:it.snippet.publishedAt,views:+s.viewCount||0,likes:+s.likeCount||0,avg:p.avgPct,status:it.status&&it.status.privacyStatus}});
+  const latest=allv.filter(x=>x.status==="public").sort((a,b)=>new Date(b.pub)-new Date(a.pub)).slice(0,5);
+  h+=H2("Latest videos");
+  h+=latest.length?`<div class="vlist">${latest.map(x=>`<button class="vrow" data-vy="${esc(x.id)}" style="text-align:left;font:inherit;color:inherit;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px"><span style="min-width:0"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700">${esc(x.title)}</span><small>${x.pub?ago(new Date(x.pub)):""}</small></span><span style="text-align:right;font-size:20px"><b>${nf(x.views)}</b><small style="display:block;font-size:12px">views</small></span></button>`).join("")}</div>`:`<p class="lead">No public videos yet.</p>`;
+  // Everything else, collapsed
+  const netS=(T.subscribersGained||0)-(T.subscribersLost||0);
+  let more=`<div class="row" role="group" aria-label="Date range">${RNG.map(([kk,l])=>`<button class="btn ${A.range===kk?"p":""}" data-rng="${kk}">${l}</button>`).join("")}</div>`;
+  more+=`<div class="kpis">${k(nf(T.views),"views")}${k((netS>=0?"+":"")+nf(netS),"net subscribers")}${k(T.averageViewPercentage==null?"–":nf(T.averageViewPercentage)+"%","avg % watched")}${k(nf((T.estimatedMinutesWatched||0)/60),"watch hours")}${k(secs(T.averageViewDuration),"avg view duration")}${k(nf(T.likes),"likes")}${k(nf(T.comments),"comments")}${k(nf(T.shares),"shares")}</div>`;
+  more+=H2("Daily views")+vChart(dr,1,"Daily views");
+  more+=H2("Daily subscribers")+vChart(dr.map(r=>[r[0],Math.max(0,r[3]-r[4])]),1,"New subscribers (net)");
+  const list=D.ids.map(([slot,yid])=>{const it=D.vids[yid]||{},s=it.statistics||{},p=D.per[yid]||{},v=V[slot]||{};return{slot,yid,title:v.title||v.topic||(it.snippet&&it.snippet.title)||yid,views:+s.viewCount||0,avg:p.avgPct,status:it.status&&it.status.privacyStatus}}).sort((a,b)=>b.views-a.views);
   const byH={};for(const x of list){const v=V[x.slot]||{},it=D.vids[x.yid]||{};const pub=(it.snippet&&it.snippet.publishedAt)||(v.yt&&v.yt.publishAt)||v.postedAt;if(!pub||x.status!=="public")continue;const hr=istHour(new Date(pub));(byH[hr]=byH[hr]||[]).push(x.views)}
   const hrs=Object.keys(byH).map(Number).sort((a,b)=>a-b).map(hr=>({hr,n:byH[hr].length,avg:byH[hr].reduce((a,b)=>a+b,0)/byH[hr].length}));
   if(hrs.length){const mxh=Math.max(1,...hrs.map(x=>x.avg)),best=hrs.reduce((a,b)=>b.avg>a.avg?b:a);
-   h+=H2("Best time to post")+`<p class="lead">Average views per Short by the hour it went live (Istanbul time). So far <b>${hh(best.hr)}</b> is best with ${nf(best.avg)} average views. Every hour gets tested by about Day 8.</p>
+   more+=H2("Best time to post")+`<p class="lead">So far <b>${hh(best.hr)}</b> Istanbul time works best (${nf(best.avg)} views on average).</p>
    <div style="display:grid;gap:6px">${hrs.map(x=>`<div style="display:grid;grid-template-columns:52px minmax(0,1fr) 90px;gap:8px;align-items:center;font-size:14px"><b>${hh(x.hr)}</b><div style="background:var(--se);border-radius:6px;height:18px;overflow:hidden"><div style="height:100%;width:${x.avg/mxh*100}%;background:${x===best?"var(--gold)":"var(--red)"}"></div></div><span style="text-align:right">${nf(x.avg)} <small style="color:var(--mute)">(${x.n})</small></span></div>`).join("")}</div>`}
-  h+=H2("Sprint Shorts")+`<p class="lead">Tap a Short for its full stats, retention and how it compares with your average.</p>`;
-  h+=list.length?`<div class="vlist">${list.map((x,i)=>`<button class="vrow${i===0&&x.views?" top":""}" data-vd="${esc(x.slot)}" style="text-align:left;font:inherit;color:inherit"><b>${esc(x.title)}</b><small>Day ${+x.slot.slice(1,3)} · ${esc(x.status||"")}</small><div class="vs"><span><b>${nf(x.views)}</b> views</span><span><b>${nf(x.likes)}</b> likes</span><span><b>${nf(x.comments)}</b> comments</span><span><b>${nf(x.shares)}</b> shares</span><span><b>${x.avg==null?"–":nf(x.avg)+"%"}</b> viewed</span><span><b>${x.subs==null?"–":nf(x.subs)}</b> subs</span></div></button>`).join("")}</div>`:`<p class="lead">No Shorts linked yet. Upload a final video from a Short, or paste its YouTube link there.</p>`;
-  const allv=(D.all||[]).filter(id=>D.vids[id]).map(id=>{const it=D.vids[id],s=it.statistics||{},p=D.per[id]||{};return{id,title:it.snippet.title,pub:it.snippet.publishedAt,views:+s.viewCount||0,likes:+s.likeCount||0,comments:+s.commentCount||0,avg:p.avgPct,status:it.status&&it.status.privacyStatus}});
-  if(allv.length){
-   h+=H2("Every video")+`<p class="lead">Your latest ${allv.length} uploads, newest first. Tap any video for its own stats compared with your average.</p>`;
-   h+=`<div class="vlist">${allv.map(x=>{const d=x.pub?new Date(x.pub):null;return `<button class="vrow" data-vy="${esc(x.id)}" style="text-align:left;font:inherit;color:inherit"><b>${esc(x.title)}</b><small>${d?esc(d.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}))+" · "+pad(istHour(d))+":"+pad(d.getUTCMinutes())+" Istanbul":""}${x.status&&x.status!=="public"?" · "+esc(x.status):""}</small><div class="vs"><span><b>${nf(x.views)}</b> views</span><span><b>${nf(x.likes)}</b> likes</span><span><b>${nf(x.comments)}</b> comments</span><span><b>${x.avg==null?"–":nf(x.avg)+"%"}</b> viewed</span></div></button>`}).join("")}</div>`}
-  h+=H2("Where views come from")+barList((D.traffic&&D.traffic.rows)||[],x=>SRC[x]||x.toLowerCase().replace(/_/g," "));
-  h+=H2("Top countries")+barList((D.country&&D.country.rows)||[],x=>{try{return new Intl.DisplayNames([navigator.language||"en"],{type:"region"}).of(x)}catch(e){return x}});
-  h+=H2("Devices")+barList((D.device&&D.device.rows)||[],x=>DEV[x]||x);
+  const simple=(arr,attr)=>`<div class="vlist">${arr.map((x,i)=>`<button class="vrow" ${attr(x)} style="text-align:left;font:inherit;color:inherit;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;column-gap:10px"><b style="color:var(--mute)">${i+1}</b><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700">${esc(x.title)}</span><span style="text-align:right"><b>${nf(x.views)}</b> <small>views</small></span></button>`).join("")}</div>`;
+  if(list.length)more+=H2("Sprint Shorts by views")+simple(list,x=>`data-vd="${esc(x.slot)}"`);
+  if(allv.length)more+=H2("All recent uploads")+simple(allv,x=>`data-vy="${esc(x.id)}"`);
+  more+=H2("Where views come from")+barList((D.traffic&&D.traffic.rows)||[],x=>SRC[x]||x.toLowerCase().replace(/_/g," "));
+  more+=H2("Top countries")+barList((D.country&&D.country.rows)||[],x=>{try{return new Intl.DisplayNames([navigator.language||"en"],{type:"region"}).of(x)}catch(e){return x}});
+  more+=H2("Devices")+barList((D.device&&D.device.rows)||[],x=>DEV[x]||x);
   const dm=(D.demo&&D.demo.rows)||[];
   if(dm.length){const age={},gen={};for(const [a,g,p] of dm){age[a]=(age[a]||0)+p;gen[g]=(gen[g]||0)+p}
-   h+=H2("Audience")+barList(Object.entries(age),x=>x.replace("age","").replace("-"," to ").replace("65-","65+"),v=>nf(v)+"%")+`<div style="height:10px"></div>`+barList(Object.entries(gen),x=>({male:"Male",female:"Female",user_specified:"Other"}[x]||x),v=>nf(v)+"%")}
-  else h+=H2("Audience")+`<p class="lead">YouTube shows age and gender only once enough people have watched.</p>`;
+   more+=H2("Audience")+barList(Object.entries(age),x=>x.replace("age","").replace("-"," to ").replace("65-","65+"),v=>nf(v)+"%")+`<div style="height:10px"></div>`+barList(Object.entries(gen),x=>({male:"Male",female:"Female",user_specified:"Other"}[x]||x),v=>nf(v)+"%")}
+  more+=`<details class="note" style="margin-top:16px"><summary>If YouTube locks uploads as private</summary><p>Google keeps videos uploaded by new, unaudited apps private until the app passes a free YouTube API audit. If an upload shows "Locked (private)" in Studio, tap "Open in YouTube Studio" on that Short and set its schedule there.</p></details>`;
+  h+=`<details class="more"${A.more?" open":""} id="stMore"><summary>More details</summary>${more}</details>`;
  }
- h+=`<details class="note" style="margin-top:16px"><summary>If YouTube locks uploads as private</summary><p>Google keeps videos uploaded by new, unaudited apps private until the app passes a free YouTube API audit. If an upload shows "Locked (private)" in Studio, tap "Open in YouTube Studio" on that Short and set its schedule there.</p></details>`;
  el.innerHTML=h;
 }
 // per-video detail: works for any video on the channel (sprint slot or not)
@@ -630,21 +643,23 @@ async function openVideo(id){
   const first2=dr.slice(0,3).reduce((a,r)=>a+r[1],0);
   let h=`<div class="row"><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://www.youtube.com/shorts/${esc(id)}" target="_blank" rel="noopener">Watch</a><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://studio.youtube.com/video/${esc(id)}/analytics" target="_blank" rel="noopener">Open in Studio</a></div>`;
   h+=`<p class="hook" style="margin:8px 0">${pubD?`Posted ${esc(pubD.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"}))} at <b>${pad(istHour(pubD))}:${pad(pubD.getUTCMinutes())}</b> Istanbul time`:"Not public yet"}${it.status&&it.status.privacyStatus?" · "+esc(it.status.privacyStatus):""}${slot?` · Day ${+slot.slice(1,3)}, Short ${slot.slice(-1)}`:""}</p>`;
-  h+=`<div class="kpis">${k(nf(views),"views",cmp(views,AV.views))}${k(secs(T.averageViewDuration),"avg view duration",cmp(T.averageViewDuration,AV.dur))}${k(T.averageViewPercentage==null?"–":nf(T.averageViewPercentage)+"%","avg % viewed",cmp(T.averageViewPercentage,AV.pct))}${k(nf(likes),"likes",cmp(likes,AV.likes))}${k(views?nf(likes/views*100)+"%":"–","like rate",views?cmp(likes/views*100,AV.likeRate):"")}${k(nf(comments),"comments",cmp(comments,AV.comments))}${k(nf(T.shares),"shares",cmp(T.shares,AV.shares))}${k((net>=0?"+":"")+nf(net),"subscribers",cmp(T.subscribersGained,AV.subs))}${k(views?nf(net/views*1000):"–","subs per 1,000 views")}${k(nf((T.estimatedMinutesWatched||0)/60),"watch hours")}${k(nf(first2),"views in first 3 days")}</div>`;
-  if(AV.n)h+=`<p class="hook" style="margin:6px 0 0">"Your average" = average of your latest ${AV.n} videos with views.</p>`;
+  h+=`<div class="kpis k4">${k(nf(views),"views",cmp(views,AV.views))}${k(T.averageViewPercentage==null?"–":nf(T.averageViewPercentage)+"%","avg % watched",cmp(T.averageViewPercentage,AV.pct))}${k(nf(likes),"likes",cmp(likes,AV.likes))}${k((net>=0?"+":"")+nf(net),"subscribers",cmp(T.subscribersGained,AV.subs))}</div>`;
+  let more=`<div class="kpis">${k(secs(T.averageViewDuration),"avg view duration",cmp(T.averageViewDuration,AV.dur))}${k(views?nf(likes/views*100)+"%":"–","like rate",views?cmp(likes/views*100,AV.likeRate):"")}${k(nf(comments),"comments",cmp(comments,AV.comments))}${k(nf(T.shares),"shares",cmp(T.shares,AV.shares))}${k(views?nf(net/views*1000):"–","subs per 1,000 views")}${k(nf((T.estimatedMinutesWatched||0)/60),"watch hours")}${k(nf(first2),"views in first 3 days")}</div>`;
+  if(AV.n)more+=`<p class="hook" style="margin:6px 0 0">"Your average" = average of your latest ${AV.n} videos with views.</p>`;
   const rr=ret&&ret.rows||[];
   h+=`<h3 style="margin:16px 0 4px">Retention</h3><p class="hook" style="margin:0 0 6px">How many viewers are still watching at each point. Gold bars mean people rewatched that part.</p>`;
   if(rr.length){const mx=Math.max(1,...rr.map(x=>x[1]));const drop=rr.reduce((a,r,i)=>i&&rr[i-1][1]-r[1]>a.d?{d:rr[i-1][1]-r[1],at:r[0]}:a,{d:0,at:0});
    h+=`<div class="chart" style="height:120px">${rr.map(r=>`<i style="height:${Math.min(100,r[1]/mx*100)}%;background:${r[1]>=1?"var(--gold)":"var(--red)"}" title="${Math.round(r[0]*100)}%: ${Math.round(r[1]*100)}% watching"></i>`).join("")}</div><div class="axis"><span>Start</span><span>Middle</span><span>End</span></div>`;
    const endW=rr[rr.length-1][1];h+=`<p class="hook" style="margin:6px 0 0">${Math.round(endW*100)}% still watching at the end.${drop.d>0.05?` Biggest drop at about ${Math.round(drop.at*100)}% of the video.`:""}</p>`}
   else h+=`<p class="lead">Retention shows up after a few hundred views. YouTube can take 1–2 days.</p>`;
-  h+=`<h3 style="margin:16px 0 4px">Daily views</h3>`+vChart(dr,1,"Views per day");
-  h+=`<h3 style="margin:16px 0 4px">Where views come from</h3>`+barList(traf&&traf.rows||[],x=>SRC[x]||x.toLowerCase().replace(/_/g," "));
-  h+=`<h3 style="margin:16px 0 4px">Top countries</h3>`+barList(ctry&&ctry.rows||[],x=>{try{return new Intl.DisplayNames([navigator.language||"en"],{type:"region"}).of(x)}catch(e){return x}});
-  h+=`<h3 style="margin:16px 0 4px">Devices</h3>`+barList(dev&&dev.rows||[],x=>DEV[x]||x);
+  more+=`<h3 style="margin:16px 0 4px">Daily views</h3>`+vChart(dr,1,"Views per day");
+  more+=`<h3 style="margin:16px 0 4px">Where views come from</h3>`+barList(traf&&traf.rows||[],x=>SRC[x]||x.toLowerCase().replace(/_/g," "));
+  more+=`<h3 style="margin:16px 0 4px">Top countries</h3>`+barList(ctry&&ctry.rows||[],x=>{try{return new Intl.DisplayNames([navigator.language||"en"],{type:"region"}).of(x)}catch(e){return x}});
+  more+=`<h3 style="margin:16px 0 4px">Devices</h3>`+barList(dev&&dev.rows||[],x=>DEV[x]||x);
   const dm=demo&&demo.rows||[];
   if(dm.length){const age={},gen={};for(const [a,g,p] of dm){age[a]=(age[a]||0)+p;gen[g]=(gen[g]||0)+p}
-   h+=`<h3 style="margin:16px 0 4px">Audience</h3>`+barList(Object.entries(age),x=>x.replace("age","").replace("-"," to ").replace("65-","65+"),v=>nf(v)+"%")+`<div style="height:8px"></div>`+barList(Object.entries(gen),x=>({male:"Male",female:"Female",user_specified:"Other"}[x]||x),v=>nf(v)+"%")}
+   more+=`<h3 style="margin:16px 0 4px">Audience</h3>`+barList(Object.entries(age),x=>x.replace("age","").replace("-"," to ").replace("65-","65+"),v=>nf(v)+"%")+`<div style="height:8px"></div>`+barList(Object.entries(gen),x=>({male:"Male",female:"Female",user_specified:"Other"}[x]||x),v=>nf(v)+"%")}
+  h+=`<details class="more"><summary>More details</summary>${more}</details>`;
   $("sdB").innerHTML=h;
  }catch(e){$("sdB").innerHTML=`<p class="note">Couldn't load this video: ${esc(e.message)}</p>`}
 }
@@ -659,6 +674,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
 // default times
 function renderTimes(){const s=SETTINGS();if($("sStart")&&document.activeElement!==$("sStart"))$("sStart").value=s.start;if($("sShift")&&document.activeElement!==$("sShift"))$("sShift").value=s.shift;
  if($("sPreview"))$("sPreview").textContent=[1,2,3].map(d=>`Day ${d}: ${[1,2,3].map(x=>hh(slotHour(d,x))).join(", ")}`).join(" · ")}
+document.addEventListener("toggle",e=>{if(e.target.id==="stMore")A.more=e.target.open},true);
 document.addEventListener("change",e=>{const k={sStart:"start",sShift:"shift"}[e.target.id];if(!k)return;const n=Math.max(0,Math.min(23,parseInt(e.target.value,10)||0));const s=SETTINGS();s[k]=n;V.settings=s;persist("videos","settings",JSON.parse(JSON.stringify(s)));render()});
 
 // ---------- push notifications ----------

@@ -81,17 +81,39 @@ function plan(rows: { id: string; data: any }[], now: number): Msg[] {
   return out;
 }
 
-// Evening stats summary at 21:00 Istanbul, using the stored YouTube key
-async function statsMsg(owner: string, rows: { id: string; data: any }[], now: number): Promise<Msg | null> {
-  const today = Math.floor((now + TZ * 36e5) / 864e5); // Istanbul day number
-  const at21 = today * 864e5 - TZ * 36e5 + 21 * 36e5;
-  if (!(now >= at21 && now - at21 < WINDOW)) return null;
+// Fresh YouTube access for an owner from the stored long-lived key
+async function ytAccess(owner: string) {
   const { data: tok } = await sb.from("google_tokens").select("refresh_token,last").eq("owner", owner).eq("kind", "yt").maybeSingle();
   if (!tok) return null;
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: GOOGLE_ID, client_secret: Deno.env.get("GOOGLE_CLIENT_SECRET")!, refresh_token: tok.refresh_token, grant_type: "refresh_token" }) });
   const t = (await r.json()).access_token; if (!t) return null;
-  const H = { Authorization: "Bearer " + t };
+  return { H: { Authorization: "Bearer " + t }, last: (tok.last || {}) as any };
+}
+const saveLast = (owner: string, last: any) => sb.from("google_tokens").update({ last }).eq("owner", owner).eq("kind", "yt");
+
+// New subscribers: checked once an hour, one note per rise (no spam)
+const MILESTONES = [10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
+async function subsMsg(owner: string, now: number): Promise<Msg | null> {
+  if (now % 36e5 >= WINDOW) return null;
+  const a = await ytAccess(owner); if (!a) return null;
+  const ch = await (await fetch("https://www.googleapis.com/youtube/v3/channels?part=statistics&mine=true", { headers: a.H })).json();
+  const cs = ch.items?.[0]?.statistics; if (!cs || cs.hiddenSubscriberCount) return null;
+  const subs = +cs.subscriberCount || 0, seen = a.last.subsSeen;
+  if (seen !== subs) await saveLast(owner, { ...a.last, subsSeen: subs });
+  if (seen == null || subs <= seen) return null;
+  const gain = subs - seen, ms = MILESTONES.filter(m => seen < m && subs >= m).pop();
+  const title = ms ? `${ms.toLocaleString("en")} subscribers!` : `+${gain.toLocaleString("en")} new subscriber${gain === 1 ? "" : "s"}`;
+  return { key: `subs:${subs}`, title, body: `You now have ${subs.toLocaleString("en")} subscribers.`, url: "./#stats", tag: "subs" };
+}
+
+// Evening stats summary at 21:00 Istanbul, using the stored YouTube key
+async function statsMsg(owner: string, rows: { id: string; data: any }[], now: number): Promise<Msg | null> {
+  const today = Math.floor((now + TZ * 36e5) / 864e5); // Istanbul day number
+  const at21 = today * 864e5 - TZ * 36e5 + 21 * 36e5;
+  if (!(now >= at21 && now - at21 < WINDOW)) return null;
+  const a = await ytAccess(owner); if (!a) return null;
+  const H = a.H;
   const ch = await (await fetch("https://www.googleapis.com/youtube/v3/channels?part=statistics&mine=true", { headers: H })).json();
   const cs = ch.items?.[0]?.statistics || {};
   const ids = rows.filter(x => x.data?.yt?.id).map(x => x.data.yt.id);
@@ -100,9 +122,9 @@ async function statsMsg(owner: string, rows: { id: string; data: any }[], now: n
     const v = await (await fetch("https://www.googleapis.com/youtube/v3/videos?part=statistics,snippet&id=" + ids.slice(i, i + 50).join(","), { headers: H })).json();
     for (const it of v.items || []) { const n = +it.statistics.viewCount || 0; total += n; if (!top || n > top.n) top = { n, title: it.snippet.title }; }
   }
-  const last = tok.last || {};
+  const last = a.last;
   const subs = +cs.subscriberCount || 0, chViews = +cs.viewCount || 0;
-  await sb.from("google_tokens").update({ last: { total, subs, chViews, at: now } }).eq("owner", owner).eq("kind", "yt");
+  await saveLast(owner, { ...last, total, subs, chViews, at: now });
   const d = (a: number, b: number | undefined) => b == null ? "" : ` (${a - b >= 0 ? "+" : ""}${(a - b).toLocaleString("en")} today)`;
   const body = `Sprint Shorts: ${total.toLocaleString("en")} views${d(total, last.total)}. Subscribers: ${subs.toLocaleString("en")}${d(subs, last.subs)}.` + (top ? ` Top Short: "${top.title}" with ${top.n.toLocaleString("en")} views.` : "");
   return { key: `stats:${today}`, title: "Today's YouTube stats", body, url: "./#stats", tag: `stats-${today}` };
@@ -147,6 +169,7 @@ Deno.serve(async (req) => {
   for (const owner of owners) {
     const { data: rows } = await sb.from("videos").select("id,data").eq("owner", owner);
     const msgs = plan(rows || [], now);
+    try { const sm = await subsMsg(owner, now); if (sm) msgs.push(sm); } catch (_) {}
     try { const sm = await statsMsg(owner, rows || [], now); if (sm) msgs.push(sm); } catch (_) {}
     if (!msgs.length) continue;
     const { data: done } = await sb.from("push_log").select("key").eq("owner", owner).in("key", msgs.map(m => m.key));
