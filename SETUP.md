@@ -58,3 +58,19 @@ Limits: YouTube allows 100 uploads a day per project, and the sprint only needs 
 ### Posting schedule
 
 By default the app staggers posts to find your best time. Day 1 posts at 00:00, 08:00 and 16:00 (Istanbul time), and each day every time moves 1 hour later, so Day 2 is 01:00, 09:00 and 17:00. After 8 days every hour of the day has been tried once, and the Analytics tab shows which hour gets the most views. You can change the start hour and daily shift at the bottom of the Calendar, or set any single Short's time in its YouTube section.
+
+## Part 4: Stay connected + phone notifications (free, about 10 min)
+
+Without this, Google forgets the YouTube connection whenever the app is closed.
+
+1. Google Cloud → Google Auth Platform → **Audience** → **Publish app** → Confirm. (In "Testing" mode Google expires the connection every 7 days. Unverified is fine for your own use: when you connect, click *Advanced → Go to Shorts command center*.)
+2. Google Cloud → **Clients** → your Web client → **Client secrets** → copy the newest secret.
+3. Supabase → **SQL Editor** → New query → paste `supabase/push.sql` → Run. Nothing to edit; it makes its own cron password.
+4. Supabase → **Edge Functions** → Deploy a new function → Via editor:
+   - Name `google`, paste `supabase/functions/google/index.ts`, Deploy. Leave "Verify JWT" on.
+   - Name `notify`, paste `supabase/functions/notify/index.ts`, Deploy. Then in its Details turn **Verify JWT off**.
+5. Supabase → Edge Functions → **Secrets** → add `GOOGLE_CLIENT_SECRET` = the secret from step 2.
+6. In the app: reload, tap **Connect YouTube** once more (it now stays connected), then Calendar → **Phone notifications** → Turn on → Send a test.
+   On iPhone, open the app from the Home Screen icon first (iOS 16.4+).
+
+If Connect YouTube still asks every time: remove the app at myaccount.google.com/permissions, then connect again so Google gives a long-lived key.
