@@ -11,3 +11,6 @@ window.SHORTS_CONFIG = {
 // Paste your Google OAuth Client ID here (see SETUP.md, part 3). Leave as is to skip.
 window.SHORTS_CONFIG.googleClientId = "363613974903-k6a5tvmtj14f6167nohv6fc8aa71o9fe.apps.googleusercontent.com";
 window.SHORTS_CONFIG.driveFolderName = "Shorts raw clips";
+
+// Public key for push notifications (safe to share; the private key lives only in Supabase).
+window.SHORTS_CONFIG.vapidPublicKey = "BJxWYxFF1YCy44sA8LRpV1gWs7qCsiEykNfKlxw_drOriOclU-BKPwOAPvNQZbu_FXEijDSKTAWlCBmdR_FaDWA";
