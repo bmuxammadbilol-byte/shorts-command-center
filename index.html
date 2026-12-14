@@ -327,7 +327,8 @@ $("ed").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||!curEd)return;const id=curEd,v=V[id];
  if(b.dataset.es){setStage(id,+b.dataset.es);const st=v.stage;document.querySelectorAll("#edSt button").forEach((x,i)=>{x.classList.toggle("on",i<=st);x.style.setProperty("--c",SC[st])})}
  else if(b.id==="edDone"||b.id==="edX")closeEd();
- else if(b.id==="gdConnect"){gdToken().then(()=>{renderUp();renderYT();toast("Google connected")},e=>toast("Google not connected: "+e.message))}
+ else if(b.id==="gdConnect"){gdToken("drive").then(()=>{renderUp();toast("Drive connected")},e=>toast("Drive not connected: "+e.message))}
+ else if(b.id==="ytConnect"){gdToken("yt").then(()=>{renderYT();toast("YouTube connected")},e=>toast("YouTube not connected: "+e.message))}
  else if(b.id==="ytLink"){const m=$("ytId").value.trim().match(/(?:shorts\/|v=|youtu\.be\/|^)([\w-]{11})(?:[?&#\/]|$)/);if(!m){toast("Paste a YouTube link or video ID");return}v.yt={...(v.yt||{}),id:m[1],linkedAt:new Date().toISOString()};saveVideo(id,true);renderYT();toast("Video linked")}
  else if(b.id==="ytReset"){v.publishAt="";saveVideo(id,true);renderYT();render()}
  else if(b.id==="ytUnlink"){if(b.dataset.sure){delete v.yt;saveVideo(id,true);renderYT()}else{b.dataset.sure=1;b.textContent="Tap to confirm"}}
@@ -346,25 +347,27 @@ function brief(v){return `${v.title||v.topic}\nTopic: ${v.topic}\nHook: ${v.hook
 // ---------- clips ----------
 function renderUp(){
  if(!curEd||!$("upWrap"))return;
- $("upWrap").innerHTML=!GD.on?"":GD.token&&Date.now()<GD.exp-60000?`<label class="btn p fbtn">Upload clips<input type="file" id="upFile" accept="video/*,image/*" multiple></label>`:`<button class="btn p" type="button" id="gdConnect">Connect Google</button>`;
+ $("upWrap").innerHTML=!GD.on?"":tokOk("drive")?`<label class="btn p fbtn">Upload clips<input type="file" id="upFile" accept="video/*,image/*" multiple></label>`:`<button class="btn p" type="button" id="gdConnect">Connect Google Drive</button>`;
 }
 function renderClips(){
  if(!curEd)return;const v=V[curEd],c=Array.isArray(v.clips)?v.clips:[];
  $("clipList").innerHTML=c.length?c.map((x,i)=>`<div class="clip">${/^https:\/\//.test(x.url)?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name||x.url)}</a>`:`<span>${esc(x.name)}</span>`}<button type="button" data-rmclip="${i}" aria-label="Remove clip">×</button></div>`).join(""):`<div class="up">No clips yet.</div>`;
 }
 function addClip(id,clip){const v=ensure(id);v.clips=(Array.isArray(v.clips)?v.clips:[]).concat([clip]);saveVideo(id,true);if(curEd===id)renderClips();render()}
-const G_SCOPES="https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly";
+const G_SCOPES={drive:"https://www.googleapis.com/auth/drive.file",yt:"https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly"};
+const TOK={drive:{t:null,exp:0},yt:{t:null,exp:0}};
 const GD={on:false,token:null,exp:0,folder:null,client:null};
 function gdInit(){
  const cfg=window.SHORTS_CONFIG||{};
  if(!cfg.googleClientId||/YOUR/.test(cfg.googleClientId)||window.claude)return;
  loadScript("https://accounts.google.com/gsi/client").then(()=>{GD.on=true;GD.cfg=cfg;if(curEd){renderUp();renderYT()}renderStats()}).catch(()=>{});
 }
-function gdToken(){
+function gdToken(kind){
+ kind=kind||"yt";const T=TOK[kind];
  return new Promise((ok,no)=>{
-  if(GD.token&&Date.now()<GD.exp-60000)return ok(GD.token);
-  const tc=google.accounts.oauth2.initTokenClient({client_id:GD.cfg.googleClientId,scope:G_SCOPES,
-   callback:r=>{if(r.error)return no(new Error(r.error));GD.token=r.access_token;GD.exp=Date.now()+r.expires_in*1000;ok(GD.token)},
+  if(T.t&&Date.now()<T.exp-60000)return ok(T.t);
+  const tc=google.accounts.oauth2.initTokenClient({client_id:GD.cfg.googleClientId,scope:G_SCOPES[kind],
+   callback:r=>{if(r.error)return no(new Error(r.error_description||r.error));T.t=r.access_token;T.exp=Date.now()+r.expires_in*1000;ok(T.t)},
    error_callback:e=>no(new Error(e&&e.type||"Google sign-in closed"))});
   tc.requestAccessToken();
  });
@@ -395,7 +398,7 @@ let upBusy=false;
 async function startUpload(id,files){
  if(upBusy){toast("An upload is already running");return}upBusy=true;
  try{
-  const t=await gdToken();const f=await gdFolder(t);
+  const t=await gdToken("drive");const f=await gdFolder(t);
   for(const file of files)await gdUpload(id,file,t,f);
   if(curEd===id)$("upState").textContent="Uploaded to Google Drive.";toast(files.length>1?files.length+" clips uploaded":"Clip uploaded");
  }catch(e){if(curEd===id)$("upState").textContent="Upload stopped: "+e.message;toast("Upload stopped")}
@@ -413,7 +416,7 @@ const istDT=d=>{const x=new Date(d.getTime()+TZ_OFF*36e5);return x.getUTCFullYea
 const localDT=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes());
 function whenFor(v){return v.publishAt?new Date(v.publishAt):schedFor(v.day,v.slot)}
 function timeLabel(d,s){const v=vid(sid(d,s));const w=v?whenFor(v):schedFor(d,s);return pad(istHour(w))+":"+pad(w.getUTCMinutes())}
-function tokOk(){return GD.token&&Date.now()<GD.exp-60000}
+function tokOk(kind){const T=TOK[kind||"yt"];return !!T.t&&Date.now()<T.exp-60000}
 function renderYT(){
  const box=$("ytBox");if(!box||!curEd)return;const v=V[curEd];
  if(!GD.on){box.innerHTML="";return}
@@ -422,7 +425,7 @@ function renderYT(){
  <label>Publish at (Istanbul time)<input type="datetime-local" id="ytWhen" value="${istDT(when)}"></label>${v.publishAt?`<button class="btn ghost" type="button" id="ytReset">Back to schedule (${hh(slotHour(v.day,v.slot))})</button>`:""}`;
  if(y&&y.id){html+=`<div>${y.uploadedAt?"Uploaded":"Linked"}: <a href="https://www.youtube.com/shorts/${esc(y.id)}" target="_blank" rel="noopener">youtube.com/shorts/${esc(y.id)}</a>${y.publishAt?` · scheduled for ${esc(new Date(y.publishAt).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))}`:""}</div>
   <div class="row"><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://studio.youtube.com/video/${esc(y.id)}/edit" target="_blank" rel="noopener">Open in YouTube Studio</a><button class="btn ghost" type="button" id="ytUnlink">Unlink</button></div>`}
- else{html+=tokOk()?`<div class="row"><label class="btn p fbtn">Upload final video<input type="file" id="ytFile" accept="video/*"></label></div>`:`<div class="row"><button class="btn p" type="button" id="gdConnect">Connect Google</button></div>`;
+ else{html+=tokOk()?`<div class="row"><label class="btn p fbtn">Upload final video<input type="file" id="ytFile" accept="video/*"></label></div>`:`<div class="row"><button class="btn p" type="button" id="ytConnect">Connect YouTube</button></div>`;
   html+=`<div class="row"><input id="ytId" placeholder="Or paste a YouTube link you posted" style="flex:1 1 200px"><button class="btn" type="button" id="ytLink">Link</button></div>`}
  html+=`<div class="up" id="ytState"></div></div>`;box.innerHTML=html;
 }
@@ -482,7 +485,7 @@ function renderStats(){
  if(window.claude){el.innerHTML=`<h2 class="big">Analytics</h2><p class="lead">Channel analytics work on the website version of the app.</p>`;return}
  if(!GD.on){el.innerHTML=`<h2 class="big">Analytics</h2><p class="lead">Add your Google Client ID to config.js to see your channel stats here (SETUP.md, part 3).</p>`;return}
  let h=`<h2 class="big">Analytics</h2><p class="lead">Last 28 days on your channel, plus every sprint Short with a YouTube video. ${A.data?"Updated "+A.data.at.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})+".":""}</p>
- <div class="row">${tokOk()?`<button class="btn p" id="stRefresh"${A.busy?" disabled":""}>${A.busy?"Loading…":"Refresh stats"}</button>`:`<button class="btn p" id="stConnect">Connect Google</button>`}</div>`;
+ <div class="row">${tokOk()?`<button class="btn p" id="stRefresh"${A.busy?" disabled":""}>${A.busy?"Loading…":"Refresh stats"}</button>`:`<button class="btn p" id="stConnect">Connect YouTube</button>`}</div>`;
  if(A.err)h+=`<p class="note" style="margin-top:12px">Couldn't load stats: ${esc(A.err)}</p>`;
  const D=A.data;
  if(D){
