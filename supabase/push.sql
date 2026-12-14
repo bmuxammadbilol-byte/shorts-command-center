@@ -40,6 +40,9 @@ alter table public.app_config enable row level security;
 insert into public.app_config (key, value) values ('cron_secret', encode(extensions.gen_random_bytes(24), 'hex'))
   on conflict (key) do nothing;
 
+-- Newer Supabase projects don't auto-grant tables to the server role
+grant all on public.push_subs, public.push_log, public.google_tokens, public.app_config, public.videos to service_role;
+
 -- Run the notify function every 5 minutes
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
