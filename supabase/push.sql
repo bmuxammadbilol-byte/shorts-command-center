@@ -1,4 +1,4 @@
--- Push notifications. Run once in Supabase: SQL Editor → New query → paste → Run.
+-- Push notifications + Google connection. Run once in Supabase: SQL Editor → New query → paste → Run.
 -- Before running, replace CRON_SECRET_HERE with the same secret you set on the notify function.
 
 create table if not exists public.push_subs (
@@ -21,6 +21,17 @@ create table if not exists public.push_log (
   primary key (owner, key)
 );
 alter table public.push_log enable row level security;
+
+-- Long-lived Google keys (only the server functions read this)
+create table if not exists public.google_tokens (
+  owner uuid not null references auth.users on delete cascade,
+  kind text not null,               -- 'yt' or 'drive'
+  refresh_token text not null,
+  last jsonb,                       -- last stats snapshot for the evening summary
+  updated_at timestamptz not null default now(),
+  primary key (owner, kind)
+);
+alter table public.google_tokens enable row level security;
 
 -- Run the notify function every 5 minutes
 create extension if not exists pg_cron;

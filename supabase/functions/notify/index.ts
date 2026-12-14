@@ -1,6 +1,6 @@
 // Supabase Edge Function "notify": sends Web Push reminders for the Shorts sprint.
 // Runs every 5 minutes from pg_cron (see ../../push.sql). Secrets needed on the function:
-//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CRON_SECRET
+//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, CRON_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
 // Turn OFF "Verify JWT" for this function: it checks CRON_SECRET or the signed-in user itself.
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
@@ -65,6 +65,33 @@ function plan(rows: { id: string; data: any }[], now: number): Msg[] {
   return out;
 }
 
+// Evening stats summary at 21:00 Istanbul, using the stored YouTube key
+async function statsMsg(owner: string, rows: { id: string; data: any }[], now: number): Promise<Msg | null> {
+  const today = Math.floor((now + TZ * 36e5) / 864e5); // Istanbul day number
+  const at21 = today * 864e5 - TZ * 36e5 + 21 * 36e5;
+  if (!(now >= at21 && now - at21 < WINDOW)) return null;
+  const { data: tok } = await sb.from("google_tokens").select("refresh_token,last").eq("owner", owner).eq("kind", "yt").maybeSingle();
+  if (!tok) return null;
+  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: Deno.env.get("GOOGLE_CLIENT_ID")!, client_secret: Deno.env.get("GOOGLE_CLIENT_SECRET")!, refresh_token: tok.refresh_token, grant_type: "refresh_token" }) });
+  const t = (await r.json()).access_token; if (!t) return null;
+  const H = { Authorization: "Bearer " + t };
+  const ch = await (await fetch("https://www.googleapis.com/youtube/v3/channels?part=statistics&mine=true", { headers: H })).json();
+  const cs = ch.items?.[0]?.statistics || {};
+  const ids = rows.filter(x => x.data?.yt?.id).map(x => x.data.yt.id);
+  let total = 0, top: any = null;
+  for (let i = 0; i < ids.length; i += 50) {
+    const v = await (await fetch("https://www.googleapis.com/youtube/v3/videos?part=statistics,snippet&id=" + ids.slice(i, i + 50).join(","), { headers: H })).json();
+    for (const it of v.items || []) { const n = +it.statistics.viewCount || 0; total += n; if (!top || n > top.n) top = { n, title: it.snippet.title }; }
+  }
+  const last = tok.last || {};
+  const subs = +cs.subscriberCount || 0, chViews = +cs.viewCount || 0;
+  await sb.from("google_tokens").update({ last: { total, subs, chViews, at: now } }).eq("owner", owner).eq("kind", "yt");
+  const d = (a: number, b: number | undefined) => b == null ? "" : ` (${a - b >= 0 ? "+" : ""}${(a - b).toLocaleString("en")} today)`;
+  const body = `Sprint Shorts: ${total.toLocaleString("en")} views${d(total, last.total)}. Subscribers: ${subs.toLocaleString("en")}${d(subs, last.subs)}.` + (top ? ` Top Short: "${top.title}" with ${top.n.toLocaleString("en")} views.` : "");
+  return { key: `stats:${today}`, title: "Today's YouTube stats", body, url: "./#stats", tag: `stats-${today}` };
+}
+
 async function sendTo(owner: string, msgs: Msg[]) {
   if (!msgs.length) return 0;
   const { data: subs } = await sb.from("push_subs").select("endpoint,sub").eq("owner", owner);
@@ -100,6 +127,7 @@ Deno.serve(async (req) => {
   for (const owner of owners) {
     const { data: rows } = await sb.from("videos").select("id,data").eq("owner", owner);
     const msgs = plan(rows || [], now);
+    try { const sm = await statsMsg(owner, rows || [], now); if (sm) msgs.push(sm); } catch (_) {}
     if (!msgs.length) continue;
     const { data: done } = await sb.from("push_log").select("key").eq("owner", owner).in("key", msgs.map(m => m.key));
     const fresh = msgs.filter(m => !(done || []).some((x: any) => x.key === m.key));

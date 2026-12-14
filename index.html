@@ -139,6 +139,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .fbtn{font-size:16px!important;display:inline-flex;align-items:center;color:#fff!important}
 .yt{display:grid;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px}
 .yt a{color:var(--ink);font-weight:600}
+a.btn{color:var(--ink)}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
@@ -196,6 +197,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 
 <dialog id="ed"><div class="dh"><b id="edT"></b><div class="row"><span class="saving" id="edS"></span><button class="x" id="edX" aria-label="Close">×</button></div></div>
  <div class="db" id="edB"></div></dialog>
+<dialog id="sd"><div class="dh"><b id="sdT"></b><button class="x" id="sdX" aria-label="Close">×</button></div><div class="db" id="sdB"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <canvas id="fx"></canvas>
 
@@ -333,8 +335,8 @@ $("ed").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||!curEd)return;const id=curEd,v=V[id];
  if(b.dataset.es){setStage(id,+b.dataset.es);const st=v.stage;document.querySelectorAll("#edSt button").forEach((x,i)=>{x.classList.toggle("on",i<=st);x.style.setProperty("--c",SC[st])})}
  else if(b.id==="edDone"||b.id==="edX")closeEd();
- else if(b.id==="gdConnect"){gdToken("drive").then(()=>{renderUp();toast("Drive connected")},e=>toast("Drive not connected: "+e.message))}
- else if(b.id==="ytConnect"){gdToken("yt").then(()=>{renderYT();toast("YouTube connected")},e=>toast("YouTube not connected: "+e.message))}
+ else if(b.id==="gdConnect"){connectG("drive").then(()=>{renderUp();toast("Drive connected")},e=>toast("Drive not connected: "+e.message))}
+ else if(b.id==="ytConnect"){connectG("yt").then(()=>{renderYT();toast("YouTube connected")},e=>toast("YouTube not connected: "+e.message))}
  else if(b.id==="ytLink"){const m=$("ytId").value.trim().match(/(?:shorts\/|v=|youtu\.be\/|^)([\w-]{11})(?:[?&#\/]|$)/);if(!m){toast("Paste a YouTube link or video ID");return}v.yt={...(v.yt||{}),id:m[1],linkedAt:new Date().toISOString()};saveVideo(id,true);renderYT();toast("Video linked")}
  else if(b.id==="ytReset"){v.publishAt="";saveVideo(id,true);renderYT();render()}
  else if(b.id==="ytUnlink"){if(b.dataset.sure){delete v.yt;saveVideo(id,true);renderYT()}else{b.dataset.sure=1;b.textContent="Tap to confirm"}}
@@ -361,23 +363,55 @@ function renderClips(){
 }
 function addClip(id,clip){const v=ensure(id);v.clips=(Array.isArray(v.clips)?v.clips:[]).concat([clip]);saveVideo(id,true);if(curEd===id)renderClips();render()}
 const G_SCOPES={drive:"https://www.googleapis.com/auth/drive.file",yt:"https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly"};
-const TOK={drive:{t:null,exp:0},yt:{t:null,exp:0}};
-const GD={on:false,token:null,exp:0,folder:null,client:null};
+const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}};
+const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const TOK={drive:lsGet("shorts.tok.drive")||{t:null,exp:0},yt:lsGet("shorts.tok.yt")||{t:null,exp:0}};
+const SRV={deployed:null};
+function setTok(kind,t,expiresIn){TOK[kind]={t,exp:Date.now()+expiresIn*1000};lsSet("shorts.tok."+kind,TOK[kind])}
+const GD={on:false,folder:null};
 function gdInit(){
  const cfg=window.SHORTS_CONFIG||{};
  if(!cfg.googleClientId||/YOUR/.test(cfg.googleClientId)||window.claude)return;
  loadScript("https://accounts.google.com/gsi/client").then(()=>{GD.on=true;GD.cfg=cfg;if(curEd){renderUp();renderYT()}renderStats()}).catch(()=>{});
 }
-function gdToken(kind){
- kind=kind||"yt";const T=TOK[kind];
+// Ask the server for a fresh access token (it keeps a long-lived Google key). Never opens a popup.
+async function srvToken(kind){
+ if(!PUSH.sb)return null;
+ try{
+  const {data,error}=await PUSH.sb.functions.invoke("google",{body:{action:"token",kind}});
+  if(error){if(SRV.deployed===null)SRV.deployed=false;return null}
+  SRV.deployed=true;
+  if(data&&data.access_token){setTok(kind,data.access_token,data.expires_in||3500);return data.access_token}
+ }catch(e){}
+ return null;
+}
+// Token for background use: cached, else from the server. Returns null if the person must tap Connect.
+async function ensureTok(kind){const T=TOK[kind];if(T.t&&Date.now()<T.exp-60000)return T.t;return await srvToken(kind)}
+// Restore both connections after sign-in, without popups.
+async function restoreG(){await Promise.all([ensureTok("yt"),ensureTok("drive")]);if(curEd){renderUp();renderYT()}renderStats();if(location.hash==="#stats"&&!A.data&&tokOk("yt"))loadStats()}
+// Interactive connect: must run straight from a tap (opens Google's popup).
+function connectG(kind){
  return new Promise((ok,no)=>{
-  if(T.t&&Date.now()<T.exp-60000)return ok(T.t);
-  const tc=google.accounts.oauth2.initTokenClient({client_id:GD.cfg.googleClientId,scope:G_SCOPES[kind],
-   callback:r=>{if(r.error)return no(new Error(r.error_description||r.error));T.t=r.access_token;T.exp=Date.now()+r.expires_in*1000;ok(T.t)},
-   error_callback:e=>no(new Error(e&&e.type||"Google sign-in closed"))});
-  tc.requestAccessToken();
+  if(!GD.on)return no(new Error("Google isn't loaded yet"));
+  if(SRV.deployed){
+   const cc=google.accounts.oauth2.initCodeClient({client_id:GD.cfg.googleClientId,scope:G_SCOPES[kind],ux_mode:"popup",
+    callback:async r=>{
+     if(r.error)return no(new Error(r.error_description||r.error));
+     const {data,error}=await PUSH.sb.functions.invoke("google",{body:{action:"connect",kind,code:r.code}});
+     if(error||!data||!data.access_token)return no(new Error((data&&data.error)||"Couldn't finish connecting"));
+     setTok(kind,data.access_token,data.expires_in||3500);ok(data.access_token);
+    },error_callback:e=>no(new Error(e&&e.type||"Google sign-in closed"))});
+   cc.requestCode();
+  }else{
+   const tc=google.accounts.oauth2.initTokenClient({client_id:GD.cfg.googleClientId,scope:G_SCOPES[kind],
+    callback:r=>{if(r.error)return no(new Error(r.error_description||r.error));setTok(kind,r.access_token,r.expires_in);ok(r.access_token)},
+    error_callback:e=>no(new Error(e&&e.type||"Google sign-in closed"))});
+   tc.requestAccessToken();
+  }
  });
 }
+// For code paths that need a token now: cached/server first, else popup (call from a tap).
+async function gdToken(kind){kind=kind||"yt";const t=await ensureTok(kind);if(t)return t;return connectG(kind)}
 async function gdFolder(t){
  if(GD.folder)return GD.folder;
  const name=GD.cfg.driveFolderName||"Shorts raw clips";
@@ -431,7 +465,7 @@ function renderYT(){
  <label>Publish at (Istanbul time)<input type="datetime-local" id="ytWhen" value="${istDT(when)}"></label>${v.publishAt?`<button class="btn ghost" type="button" id="ytReset">Back to schedule (${hh(slotHour(v.day,v.slot))})</button>`:""}`;
  if(y&&y.id){html+=`<div>${y.uploadedAt?"Uploaded":"Linked"}: <a href="https://www.youtube.com/shorts/${esc(y.id)}" target="_blank" rel="noopener">youtube.com/shorts/${esc(y.id)}</a>${y.publishAt?` · scheduled for ${esc(new Date(y.publishAt).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))}`:""}</div>
   <div class="row"><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://studio.youtube.com/video/${esc(y.id)}/edit" target="_blank" rel="noopener">Open in YouTube Studio</a><button class="btn ghost" type="button" id="ytUnlink">Unlink</button></div>`}
- else{html+=tokOk()?`<div class="row"><label class="btn p fbtn">Upload final video<input type="file" id="ytFile" accept="video/*"></label></div>`:`<div class="row"><button class="btn p" type="button" id="ytConnect">Connect YouTube</button></div>`;
+ else{html+=tokOk("yt")?`<div class="row"><label class="btn p fbtn">Upload final video<input type="file" id="ytFile" accept="video/*"></label></div>`:`<div class="row"><button class="btn p" type="button" id="ytConnect">Connect YouTube</button></div>`;
   html+=`<div class="row"><input id="ytId" placeholder="Or paste a YouTube link you posted" style="flex:1 1 200px"><button class="btn" type="button" id="ytLink">Link</button></div>`}
  html+=`<div class="up" id="ytState"></div></div>`;box.innerHTML=html;
 }
@@ -463,59 +497,124 @@ async function ytUpload(id,file){
 }
 
 // ---------- analytics ----------
-const A={data:null,busy:false,err:""};
-const nf=n=>n==null?"–":Number(n).toLocaleString(undefined,{maximumFractionDigits:1});
+const A={data:null,busy:false,err:"",range:"28",detail:null};
+const nf=n=>n==null||isNaN(n)?"–":Number(n).toLocaleString(undefined,{maximumFractionDigits:1});
+const secs=s=>s==null?"–":(s>=60?Math.floor(s/60)+"m ":"")+Math.round(s%60)+"s";
 async function gget(url,t){const r=await fetch(url,{headers:{Authorization:"Bearer "+t}});const j=await r.json();if(!r.ok)throw new Error(j.error&&j.error.message||("Request failed "+r.status));return j}
+const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+function rangeDates(){
+ const end=new Date();let start;
+ if(A.range==="sprint")start=new Date(2026,11,25);else start=new Date(Date.now()-(+A.range-1)*864e5);
+ if(start>end)start=new Date(Date.now()-27*864e5);
+ return [ymd(start),ymd(end)];
+}
+const SRC={SHORTS:"Shorts feed",YT_SEARCH:"YouTube search",SUBSCRIBER:"Subscriptions",RELATED_VIDEO:"Suggested videos",BROWSE:"Browse / Home",EXT_URL:"External sites",NO_LINK_OTHER:"Direct / unknown",PLAYLIST:"Playlists",YT_CHANNEL:"Your channel page",NOTIFICATION:"Notifications",YT_OTHER_PAGE:"Other YouTube pages",SOUND_PAGE:"Sound pages",HASHTAGS:"Hashtag pages",END_SCREEN:"End screens",ANNOTATION:"Annotations",CAMPAIGN_CARD:"Campaign cards",ADVERTISING:"Ads",LIVE_REDIRECT:"Live redirect",SHORTS_CONTENT_LINKS:"Shorts links",VIDEO_REMIXES:"Remixes",IMMERSIVE_LIVE:"Live"};
+const DEV={MOBILE:"Phone",DESKTOP:"Computer",TABLET:"Tablet",TV:"TV",GAME_CONSOLE:"Game console",UNKNOWN_PLATFORM:"Other"};
+const TOT="views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost";
+function rows2obj(r){if(!r||!r.rows||!r.rows[0])return {};const o={};r.columnHeaders.forEach((h,i)=>o[h.name]=r.rows[0][i]);return o}
+async function ytTok(){const t=await ensureTok("yt");if(!t)throw new Error("Connect YouTube first");return t}
 async function loadStats(){
  if(A.busy)return;A.busy=true;A.err="";renderStats();
  try{
-  const t=await gdToken();
-  const end=new Date(),start=new Date(Date.now()-27*864e5);const ds=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
-  const ch=await gget("https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true",t);
-  const c=ch.items&&ch.items[0];
-  const base=`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=${ds(start)}&endDate=${ds(end)}`;
-  const daily=await gget(base+"&metrics=views,estimatedMinutesWatched,subscribersGained,subscribersLost,likes&dimensions=day&sort=day",t);
+  const t=await ytTok();const [s0,e0]=rangeDates();
+  const base=`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=${s0}&endDate=${e0}`;
   const ids=[];for(let d=1;d<=DAYS;d++)for(let s=1;s<=3;s++){const v=vid(sid(d,s));if(v&&v.yt&&v.yt.id)ids.push([sid(d,s),v.yt.id])}
-  let vids={};
-  for(let i=0;i<ids.length;i+=50){const chunk=ids.slice(i,i+50);const r=await gget("https://www.googleapis.com/youtube/v3/videos?part=statistics,status,snippet&id="+chunk.map(x=>x[1]).join(","),t);for(const it of r.items||[])vids[it.id]=it}
-  let per={};
-  if(ids.length){try{const r=await gget(`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=2026-12-01&endDate=${ds(end)}&metrics=views,averageViewPercentage,subscribersGained&dimensions=video&filters=video==${ids.map(x=>x[1]).join(",")}`,t);for(const row of r.rows||[])per[row[0]]={avgPct:row[2],subs:row[3]}}catch(e){}}
-  // auto-mark posted
+  const q=[
+   gget("https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true",t),
+   gget(base+"&metrics="+TOT,t),
+   gget(base+"&metrics=views,estimatedMinutesWatched,subscribersGained,subscribersLost&dimensions=day&sort=day",t),
+   gget(base+"&metrics=views&dimensions=insightTrafficSourceType&sort=-views",t),
+   gget(base+"&metrics=views&dimensions=country&sort=-views&maxResults=8",t),
+   gget(base+"&metrics=views&dimensions=deviceType&sort=-views",t),
+   gget(base+"&metrics=viewerPercentage&dimensions=ageGroup,gender&sort=ageGroup",t)];
+  const [ch,tot,daily,traffic,country,device,demo]=(await Promise.allSettled(q)).map(r=>r.status==="fulfilled"?r.value:null);
+  if(!ch&&!tot)throw new Error((await Promise.allSettled(q.slice(0,2)))[0].reason?.message||"Couldn't reach YouTube");
+  let vids={},per={};
+  for(let i=0;i<ids.length;i+=50){const chunk=ids.slice(i,i+50);try{const r=await gget("https://www.googleapis.com/youtube/v3/videos?part=statistics,status,snippet,contentDetails&id="+chunk.map(x=>x[1]).join(","),t);for(const it of r.items||[])vids[it.id]=it}catch(e){}}
+  if(ids.length){try{const r=await gget(`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=2026-12-01&endDate=${e0}&metrics=views,averageViewPercentage,averageViewDuration,shares,subscribersGained&dimensions=video&filters=video==${ids.map(x=>x[1]).join(",")}`,t);for(const row of r.rows||[])per[row[0]]={avgPct:row[2],avgDur:row[3],shares:row[4],subs:row[5]}}catch(e){}}
   for(const [slot,yid] of ids){const it=vids[yid];const v=V[slot];if(it&&it.status&&it.status.privacyStatus==="public"&&(v.stage|0)<4){v.stage=4;v.postedAt=v.postedAt||it.snippet.publishedAt;saveVideo(slot,true)}}
-  A.data={c,daily,ids,vids,per,at:new Date()};render();
+  A.data={c:ch&&ch.items&&ch.items[0],tot:rows2obj(tot),daily,traffic,country,device,demo,ids,vids,per,at:new Date(),range:[s0,e0]};render();
  }catch(e){A.err=e.message}
  A.busy=false;renderStats();
 }
+function barList(rows,label,fmt){
+ if(!rows||!rows.length)return `<p class="lead">No data for this period yet.</p>`;
+ const tot=rows.reduce((a,r)=>a+r[1],0)||1,mx=Math.max(...rows.map(r=>r[1]),1);
+ return `<div style="display:grid;gap:6px">${rows.map(r=>`<div style="display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 84px;gap:8px;align-items:center;font-size:14px"><span>${esc(label(r[0]))}</span><div style="background:var(--se);border-radius:6px;height:16px;overflow:hidden"><div style="height:100%;width:${r[1]/mx*100}%;background:var(--red)"></div></div><span style="text-align:right">${fmt?fmt(r[1]):nf(r[1])} <small style="color:var(--mute)">${fmt?"":Math.round(r[1]/tot*100)+"%"}</small></span></div>`).join("")}</div>`;
+}
+function vChart(rows,idx,label){
+ if(!rows||!rows.length)return `<p class="lead">No daily data yet. YouTube Analytics can lag 1–2 days.</p>`;
+ const mx=Math.max(1,...rows.map(r=>r[idx]));
+ return `<div class="chart" aria-label="${esc(label)}">${rows.map(r=>`<i style="height:${r[idx]/mx*100}%" title="${esc(r[0])}: ${nf(r[idx])}"></i>`).join("")}</div><div class="axis"><span>${esc(rows[0][0])}</span><span>${esc(label)}</span><span>${esc(rows[rows.length-1][0])}</span></div>`;
+}
+const H2=t=>`<h2 class="big" style="font-size:24px;margin-top:24px">${t}</h2>`;
 function renderStats(){
  const el=$("v-stats");if(!el)return;
  if(window.claude){el.innerHTML=`<h2 class="big">Analytics</h2><p class="lead">Channel analytics work on the website version of the app.</p>`;return}
- if(!GD.on){el.innerHTML=`<h2 class="big">Analytics</h2><p class="lead">Add your Google Client ID to config.js to see your channel stats here (SETUP.md, part 3).</p>`;return}
- let h=`<h2 class="big">Analytics</h2><p class="lead">Last 28 days on your channel, plus every sprint Short with a YouTube video. ${A.data?"Updated "+A.data.at.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})+".":""}</p>
- <div class="row">${tokOk()?`<button class="btn p" id="stRefresh"${A.busy?" disabled":""}>${A.busy?"Loading…":"Refresh stats"}</button>`:`<button class="btn p" id="stConnect">Connect YouTube</button>`}</div>`;
+ if(!GD.on){el.innerHTML=`<h2 class="big">Analytics</h2><p class="lead">Add your Google Client ID to config.js to see your channel stats here.</p>`;return}
+ const RNG=[["7","7 days"],["28","28 days"],["90","90 days"],["sprint","Sprint"]];
+ let h=`<h2 class="big">Analytics</h2>
+ <div class="row" role="group" aria-label="Date range">${RNG.map(([k,l])=>`<button class="btn ${A.range===k?"p":""}" data-rng="${k}">${l}</button>`).join("")}</div>
+ <div class="row" style="margin-top:8px">${tokOk("yt")?`<button class="btn" id="stRefresh"${A.busy?" disabled":""}>${A.busy?"Loading…":"Refresh"}</button>`:`<button class="btn p" id="stConnect">Connect YouTube</button>`}${A.data?`<span class="up" style="align-self:center">Updated ${A.data.at.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})} · ${esc(A.data.range[0])} to ${esc(A.data.range[1])}</span>`:""}</div>`;
  if(A.err)h+=`<p class="note" style="margin-top:12px">Couldn't load stats: ${esc(A.err)}</p>`;
  const D=A.data;
  if(D){
-  const rows=D.daily.rows||[];const sum=i=>rows.reduce((a,r)=>a+(r[i]||0),0);
-  const st=D.c&&D.c.statistics||{};
-  h+=`<div class="kpis"><div class="kpi"><b>${nf(sum(1))}</b><span>views, 28 days</span></div><div class="kpi"><b>${nf(sum(2)/60)}</b><span>watch hours, 28 days</span></div><div class="kpi"><b>${sum(3)-sum(4)>=0?"+":""}${nf(sum(3)-sum(4))}</b><span>net subscribers, 28 days</span></div><div class="kpi"><b>${st.hiddenSubscriberCount?"hidden":nf(st.subscriberCount)}</b><span>subscribers now</span></div></div>`;
-  const mx=Math.max(1,...rows.map(r=>r[1]));
-  h+=rows.length?`<div class="chart" aria-label="Daily views">${rows.map(r=>`<i style="height:${r[1]/mx*100}%" title="${esc(r[0])}: ${nf(r[1])} views"></i>`).join("")}</div><div class="axis"><span>${esc(rows[0][0])}</span><span>Daily views</span><span>${esc(rows[rows.length-1][0])}</span></div>`:`<p class="lead">No daily data yet. YouTube Analytics can lag 1–2 days.</p>`;
-  const list=D.ids.map(([slot,yid])=>{const it=D.vids[yid]||{},s=it.statistics||{},p=D.per[yid]||{},v=V[slot]||{};return{slot,yid,title:v.title||v.topic||yid,views:+s.viewCount||0,likes:+s.likeCount||0,comments:+s.commentCount||0,avg:p.avgPct,subs:p.subs,status:it.status&&it.status.privacyStatus}}).sort((a,b)=>b.views-a.views);
-  // views by posting hour (Istanbul)
-  const byH={};for(const x of list){const v=V[x.slot]||{},it=D.vids[x.yid]||{};const pub=(it.snippet&&it.snippet.publishedAt)||(v.yt&&v.yt.publishAt)||v.postedAt;if(!pub||!x.views&&x.status!=="public")continue;const hr=istHour(new Date(pub));(byH[hr]=byH[hr]||[]).push(x.views)}
+  const T=D.tot,st=D.c&&D.c.statistics||{};
+  const k=(v,l)=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
+  h+=`<div class="kpis">${k(nf(T.views),"views")}${k(nf((T.estimatedMinutesWatched||0)/60),"watch hours")}${k(secs(T.averageViewDuration),"avg view duration")}${k(T.averageViewPercentage==null?"–":nf(T.averageViewPercentage)+"%","avg % viewed")}${k(((T.subscribersGained||0)-(T.subscribersLost||0)>=0?"+":"")+nf((T.subscribersGained||0)-(T.subscribersLost||0)),"net subscribers")}${k(st.hiddenSubscriberCount?"hidden":nf(st.subscriberCount),"subscribers now")}${k(nf(T.likes),"likes")}${k(nf(T.comments),"comments")}${k(nf(T.shares),"shares")}${k(nf(st.videoCount),"videos on channel")}</div>`;
+  const dr=D.daily&&D.daily.rows||[];
+  h+=H2("Daily views")+vChart(dr,1,"Daily views");
+  h+=H2("Daily subscribers")+vChart(dr.map(r=>[r[0],Math.max(0,r[3]-r[4])]),1,"New subscribers (net)");
+  const list=D.ids.map(([slot,yid])=>{const it=D.vids[yid]||{},s=it.statistics||{},p=D.per[yid]||{},v=V[slot]||{};return{slot,yid,title:v.title||v.topic||(it.snippet&&it.snippet.title)||yid,views:+s.viewCount||0,likes:+s.likeCount||0,comments:+s.commentCount||0,avg:p.avgPct,dur:p.avgDur,shares:p.shares,subs:p.subs,status:it.status&&it.status.privacyStatus}}).sort((a,b)=>b.views-a.views);
+  const byH={};for(const x of list){const v=V[x.slot]||{},it=D.vids[x.yid]||{};const pub=(it.snippet&&it.snippet.publishedAt)||(v.yt&&v.yt.publishAt)||v.postedAt;if(!pub||x.status!=="public")continue;const hr=istHour(new Date(pub));(byH[hr]=byH[hr]||[]).push(x.views)}
   const hrs=Object.keys(byH).map(Number).sort((a,b)=>a-b).map(hr=>({hr,n:byH[hr].length,avg:byH[hr].reduce((a,b)=>a+b,0)/byH[hr].length}));
   if(hrs.length){const mxh=Math.max(1,...hrs.map(x=>x.avg)),best=hrs.reduce((a,b)=>b.avg>a.avg?b:a);
-   h+=`<h2 class="big" style="font-size:24px;margin-top:22px">Best time to post</h2><p class="lead">Average views per Short by the hour it went live (Istanbul time). So far <b>${hh(best.hr)}</b> works best with ${nf(best.avg)} average views. Every hour gets tested once the schedule has rotated through all 8 starting points, around Day 8.</p>
+   h+=H2("Best time to post")+`<p class="lead">Average views per Short by the hour it went live (Istanbul time). So far <b>${hh(best.hr)}</b> is best with ${nf(best.avg)} average views. Every hour gets tested by about Day 8.</p>
    <div style="display:grid;gap:6px">${hrs.map(x=>`<div style="display:grid;grid-template-columns:52px minmax(0,1fr) 90px;gap:8px;align-items:center;font-size:14px"><b>${hh(x.hr)}</b><div style="background:var(--se);border-radius:6px;height:18px;overflow:hidden"><div style="height:100%;width:${x.avg/mxh*100}%;background:${x===best?"var(--gold)":"var(--red)"}"></div></div><span style="text-align:right">${nf(x.avg)} <small style="color:var(--mute)">(${x.n})</small></span></div>`).join("")}</div>`}
-  h+=`<h2 class="big" style="font-size:24px;margin-top:22px">Sprint Shorts</h2>`;
-  h+=list.length?`<div class="vlist">${list.map((x,i)=>`<div class="vrow${i===0&&x.views?" top":""}"><a href="https://www.youtube.com/shorts/${esc(x.yid)}" target="_blank" rel="noopener">${esc(x.title)}</a><small>Day ${+x.slot.slice(1,3)} · ${esc(x.status||"")}</small><div class="vs"><span><b>${nf(x.views)}</b> views</span><span><b>${nf(x.likes)}</b> likes</span><span><b>${nf(x.comments)}</b> comments</span><span><b>${x.avg==null?"–":nf(x.avg)+"%"}</b> avg viewed</span><span><b>${x.subs==null?"–":nf(x.subs)}</b> subs</span></div></div>`).join("")}</div>`:`<p class="lead">No Shorts linked yet. Upload a final video from a Short, or paste its YouTube link there.</p>`;
+  h+=H2("Sprint Shorts")+`<p class="lead">Tap a Short for its full stats and retention.</p>`;
+  h+=list.length?`<div class="vlist">${list.map((x,i)=>`<button class="vrow${i===0&&x.views?" top":""}" data-vd="${esc(x.slot)}" style="text-align:left;font:inherit;color:inherit"><b>${esc(x.title)}</b><small>Day ${+x.slot.slice(1,3)} · ${esc(x.status||"")}</small><div class="vs"><span><b>${nf(x.views)}</b> views</span><span><b>${nf(x.likes)}</b> likes</span><span><b>${nf(x.comments)}</b> comments</span><span><b>${nf(x.shares)}</b> shares</span><span><b>${x.avg==null?"–":nf(x.avg)+"%"}</b> viewed</span><span><b>${x.subs==null?"–":nf(x.subs)}</b> subs</span></div></button>`).join("")}</div>`:`<p class="lead">No Shorts linked yet. Upload a final video from a Short, or paste its YouTube link there.</p>`;
+  h+=H2("Where views come from")+barList((D.traffic&&D.traffic.rows)||[],x=>SRC[x]||x.toLowerCase().replace(/_/g," "));
+  h+=H2("Top countries")+barList((D.country&&D.country.rows)||[],x=>{try{return new Intl.DisplayNames([navigator.language||"en"],{type:"region"}).of(x)}catch(e){return x}});
+  h+=H2("Devices")+barList((D.device&&D.device.rows)||[],x=>DEV[x]||x);
+  const dm=(D.demo&&D.demo.rows)||[];
+  if(dm.length){const age={},gen={};for(const [a,g,p] of dm){age[a]=(age[a]||0)+p;gen[g]=(gen[g]||0)+p}
+   h+=H2("Audience")+barList(Object.entries(age),x=>x.replace("age","").replace("-"," to ").replace("65-","65+"),v=>nf(v)+"%")+`<div style="height:10px"></div>`+barList(Object.entries(gen),x=>({male:"Male",female:"Female",user_specified:"Other"}[x]||x),v=>nf(v)+"%")}
+  else h+=H2("Audience")+`<p class="lead">YouTube shows age and gender only once enough people have watched.</p>`;
  }
- h+=`<details class="note" style="margin-top:16px"><summary>If YouTube locks uploads as private</summary><p>Google keeps videos uploaded by new, unaudited apps private until the app passes a free YouTube API audit. If an upload shows "Locked (private)" in Studio, tap "Open in YouTube Studio" on that Short and set its schedule there. To remove the lock, apply for the free audit with Google's YouTube API Services form.</p></details>`;
+ h+=`<details class="note" style="margin-top:16px"><summary>If YouTube locks uploads as private</summary><p>Google keeps videos uploaded by new, unaudited apps private until the app passes a free YouTube API audit. If an upload shows "Locked (private)" in Studio, tap "Open in YouTube Studio" on that Short and set its schedule there.</p></details>`;
  el.innerHTML=h;
+}
+// per-Short detail
+async function openDetail(slot){
+ const v=V[slot];if(!v||!v.yt||!v.yt.id)return;const id=v.yt.id;
+ const dlg=$("sd");$("sdT").textContent=v.title||v.topic||"Short";$("sdB").innerHTML=`<p class="lead">Loading…</p>`;dlg.showModal();
+ try{
+  const t=await ytTok();const e0=ymd(new Date());
+  const it=A.data&&A.data.vids[id]||{};const pub=it.snippet&&it.snippet.publishedAt?ymd(new Date(it.snippet.publishedAt)):"2026-12-01";
+  const base=`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=${pub}&endDate=${e0}&filters=video==${encodeURIComponent(id)}`;
+  const [tot,daily,ret,traf]=(await Promise.allSettled([
+   gget(base+"&metrics="+TOT,t),
+   gget(base+"&metrics=views,estimatedMinutesWatched&dimensions=day&sort=day",t),
+   gget(base+"&metrics=audienceWatchRatio,relativeRetentionPerformance&dimensions=elapsedVideoTimeRatio",t),
+   gget(base+"&metrics=views&dimensions=insightTrafficSourceType&sort=-views",t)])).map(r=>r.status==="fulfilled"?r.value:null);
+  const T=rows2obj(tot),s=it.statistics||{};
+  const k=(a,l)=>`<div class="kpi"><b>${a}</b><span>${l}</span></div>`;
+  let h=`<div class="row"><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://www.youtube.com/shorts/${esc(id)}" target="_blank" rel="noopener">Watch</a><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://studio.youtube.com/video/${esc(id)}/analytics" target="_blank" rel="noopener">Open in Studio</a></div>
+  <div class="kpis">${k(nf(s.viewCount!=null?+s.viewCount:T.views),"views")}${k(secs(T.averageViewDuration),"avg view duration")}${k(T.averageViewPercentage==null?"–":nf(T.averageViewPercentage)+"%","avg % viewed")}${k(nf(s.likeCount!=null?+s.likeCount:T.likes),"likes")}${k(nf(s.commentCount!=null?+s.commentCount:T.comments),"comments")}${k(nf(T.shares),"shares")}${k(nf((T.subscribersGained||0)-(T.subscribersLost||0)),"subscribers gained")}${k(nf((T.estimatedMinutesWatched||0)/60),"watch hours")}</div>`;
+  const rr=ret&&ret.rows||[];
+  h+=`<h3 style="margin:16px 0 4px">Retention</h3><p class="hook" style="margin:0 0 6px">How many viewers are still watching at each point of the Short. Over 100% means people rewatched that part.</p>`;
+  h+=rr.length?`<div class="chart" style="height:120px">${rr.map(r=>`<i style="height:${Math.min(100,r[1]/Math.max(1,...rr.map(x=>x[1]))*100)}%;background:${r[1]>=1?"var(--gold)":"var(--red)"}" title="${Math.round(r[0]*100)}%: ${Math.round(r[1]*100)}% watching"></i>`).join("")}</div><div class="axis"><span>Start</span><span>Middle</span><span>End</span></div>`:`<p class="lead">Retention shows up after a few hundred views. YouTube can take 1–2 days.</p>`;
+  h+=`<h3 style="margin:16px 0 4px">Daily views</h3>`+vChart(daily&&daily.rows||[],1,"Views per day");
+  h+=`<h3 style="margin:16px 0 4px">Where views come from</h3>`+barList(traf&&traf.rows||[],x=>SRC[x]||x.toLowerCase().replace(/_/g," "));
+  $("sdB").innerHTML=h;
+ }catch(e){$("sdB").innerHTML=`<p class="note">Couldn't load this Short: ${esc(e.message)}</p>`}
 }
 document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
  if(b.id==="stRefresh")loadStats();
- if(b.id==="stConnect")gdToken().then(()=>{renderStats();loadStats()},er=>toast("Google not connected: "+er.message));
+ if(b.id==="stConnect")connectG("yt").then(()=>{renderStats();loadStats()},er=>toast("YouTube not connected: "+er.message));
+ if(b.dataset.rng){A.range=b.dataset.rng;renderStats();if(tokOk("yt"))loadStats()}
+ if(b.dataset.vd)openDetail(b.dataset.vd);
+ if(b.id==="sdX")$("sd").close();
 });
 // default times
 function renderTimes(){const s=SETTINGS();if($("sStart")&&document.activeElement!==$("sStart"))$("sStart").value=s.start;if($("sShift")&&document.activeElement!==$("sShift"))$("sShift").value=s.shift;
@@ -589,7 +688,7 @@ document.addEventListener("click",e=>{
 function route(){const v=["today","calendar","stats"].includes(location.hash.slice(1))?location.hash.slice(1):"today";
  for(const k of ["today","calendar","stats"])$("v-"+k).classList.toggle("hidden",k!==v);
  document.querySelectorAll("nav a").forEach(a=>{if(a.dataset.v===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
- if(v==="stats"&&!A.data&&tokOk())loadStats();
+ if(v==="stats"&&!A.data&&tokOk("yt"))loadStats();
  if(v==="calendar"){const t=todayIdx();const el=$("day-"+t);if(el&&!route.done){route.done=1;setTimeout(()=>el.scrollIntoView({block:"center"}),50)}}}
 addEventListener("hashchange",route);
 
@@ -643,7 +742,7 @@ async function useSupabase(){
   if(uid===user.id)return;uid=user.id;
   db={set:(id,d)=>sb.from("videos").upsert({owner:uid,id,data:d,updated_at:new Date().toISOString()}).then(r=>r.error&&fail(r.error)),
       del:id=>sb.from("videos").delete().eq("owner",uid).eq("id",id).then(r=>r.error&&fail(r.error))};
-  PUSH.sb=sb;PUSH.uid=uid;if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(()=>renderNotif()).catch(()=>{});
+  PUSH.sb=sb;PUSH.uid=uid;setTimeout(()=>{if(GD.on)restoreG();else{const w=setInterval(()=>{if(GD.on){clearInterval(w);restoreG()}},500);setTimeout(()=>clearInterval(w),15000)}},0);if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(()=>renderNotif()).catch(()=>{});
   showApp(true);$("signOut").classList.remove("hidden");say("Loading your sprint…");
   await pull();
   chan=sb.channel("videos-"+uid).on("postgres_changes",{event:"*",schema:"public",table:"videos",filter:"owner=eq."+uid},pl=>{
@@ -651,7 +750,7 @@ async function useSupabase(){
    else{const r=pl.new;if(r&&r.id!==curEd){V[r.id]=r.data;render()}}
   }).subscribe();
  }
- function stop(){uid=null;db=null;PUSH.sb=null;PUSH.uid=null;renderNotif();if(chan){sb.removeChannel(chan);chan=null}for(const k in V)delete V[k];render();showApp(false);$("signOut").classList.add("hidden");clearTimeout(loadT);say("")}
+ function stop(){if(uid){lsSet("shorts.tok.yt",null);lsSet("shorts.tok.drive",null);TOK.yt={t:null,exp:0};TOK.drive={t:null,exp:0}}uid=null;db=null;PUSH.sb=null;PUSH.uid=null;renderNotif();if(chan){sb.removeChannel(chan);chan=null}for(const k in V)delete V[k];render();showApp(false);$("signOut").classList.add("hidden");clearTimeout(loadT);say("")}
  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&uid)pull()});
  $("login").addEventListener("submit",async e=>{e.preventDefault();$("lErr").textContent="";
   const {error}=await sb.auth.signInWithPassword({email:$("lEmail").value.trim(),password:$("lPass").value});
