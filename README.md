@@ -24,3 +24,9 @@ Claude version: https://claude.ai/artifact/LkkeKXH7HTYiSc77sm3MVW
 ### Data model
 
 One record per slot: id `dNN-S` (day 01–30, Short 1–3). Its data holds `day`, `slot`, `date`, `stage` (0 Idea … 4 Posted), `topic`, `title`, `hook`, `items` (5 × `{name, label}`, index 0 = #1), `clips` (`[{name, url, driveId?, size?}]`), `yt` (`{id, uploadedAt?, publishAt?}`), `publishAt` (custom time, ISO), `notes`, `postedAt?` and `updatedAt`. A missing record means the slot is empty. A record with id `settings` holds `{start, shift}` for the posting schedule.
+
+## Text remover (free AI tool)
+
+`tools/text_remover.ipynb` removes burned-in text and captions from your own clips, for free, on Google Colab's GPU: [Open in Colab](https://colab.research.google.com/github/bmuxammadbilol-byte/shorts-command-center/blob/main/tools/text_remover.ipynb). The app links to it from each Short's clips section.
+
+It finds text with EasyOCR's detector, fills it in with [ProPainter](https://github.com/sczhou/ProPainter) video inpainting (only the strips that hold text are processed, so the rest of the frame keeps full quality), and copies the original sound back on. The steps are in `tools/text_remover.py`. ProPainter's weights are under the S-Lab License 1.0 (non-commercial use), so a public or paid version would need a different model.
