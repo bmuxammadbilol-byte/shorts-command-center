@@ -33,10 +33,11 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const sid = (d: number, s: number) => `d${pad(d)}-${s}`;
 const hhmm = (t: number) => { const x = new Date(t + TZ * 36e5); return `${pad(x.getUTCHours())}:${pad(x.getUTCMinutes())}`; };
 function sched(day: number, slot: number, st: any) {
-  const h = ((((+st.start || 0) + (day - 1) * (+st.shift || 0) + (slot - 1) * 8) % 24) + 24) % 24;
-  return Date.UTC(2026, 11, 24 + day, h - TZ, 0, 0);
+  const d1 = Array.isArray(st.day1) ? st.day1 : [16, 19, 22]; // Day 1 (22 Dec) started late, own times
+  const h = day === 1 && d1[slot - 1] != null ? +d1[slot - 1] : ((((+st.start || 0) + (day - 1) * (+st.shift || 0) + (slot - 1) * 8) % 24) + 24) % 24;
+  return Date.UTC(2026, 11, 21 + day, h - TZ, 0, 0);
 }
-const dayStart = (day: number) => Date.UTC(2026, 11, 24 + day, -TZ, 0, 0); // 00:00 Istanbul
+const dayStart = (day: number) => Date.UTC(2026, 11, 21 + day, -TZ, 0, 0); // 00:00 Istanbul
 const WINDOW = 15 * 60e3;
 
 type Msg = { key: string; title: string; body: string; url?: string; tag?: string };

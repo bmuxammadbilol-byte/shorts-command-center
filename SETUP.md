@@ -57,7 +57,7 @@ Limits: YouTube allows 100 uploads a day per project, and the sprint only needs 
 
 ### Posting schedule
 
-By default the app staggers posts to find your best time. Day 1 posts at 00:00, 08:00 and 16:00 (Istanbul time), and each day every time moves 1 hour later, so Day 2 is 01:00, 09:00 and 17:00. After 8 days every hour of the day has been tried once, and the Analytics tab shows which hour gets the most views. You can change the start hour and daily shift at the bottom of the Calendar, or set any single Short's time in its YouTube section.
+By default the app staggers posts to find your best time. The sprint starts 22 Dec. Day 1 posts at 16:00, 19:00 and 22:00 (it started late in the day). From Day 2 the pattern runs: 01:00, 09:00 and 17:00 (Istanbul time), and each day every time moves 1 hour later. After 8 days every hour of the day has been tried once, and the Analytics tab shows which hour gets the most views. You can change the start hour and daily shift at the bottom of the Calendar, or set any single Short's time in its YouTube section.
 
 ## Part 4: Stay connected + phone notifications (free, about 10 min)
 

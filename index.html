@@ -153,7 +153,7 @@ a.btn{color:var(--ink)}
 <header>
  <div class="wrap">
   <div class="top">
-   <div><h1 class="big">Shorts</h1><div class="sub">90 ranking Shorts · 3 a day · 25 Dec to 23 Jan</div></div>
+   <div><h1 class="big">Shorts</h1><div class="sub">90 ranking Shorts · 3 a day · 22 Dec to 20 Jan</div></div>
    <button class="btn out hidden" id="signOut">Sign out</button>
   </div>
   <div class="stats">
@@ -188,7 +188,8 @@ a.btn{color:var(--ink)}
   <div class="vc" style="margin-top:16px" id="timesBox">
    <h3>Posting schedule (Istanbul time)</h3>
    <p class="hook" style="margin:0">3 Shorts every 8 hours, and each day every time moves later by the daily shift. Day 1 starts at the start hour. You can still change any single Short's time.</p>
-   <div class="slots" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label>Day 1 start hour<input type="number" min="0" max="23" id="sStart" inputmode="numeric"></label><label>Daily shift (hours)<input type="number" min="0" max="23" id="sShift" inputmode="numeric"></label></div>
+   <div class="slots" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label>Pattern start hour<input type="number" min="0" max="23" id="sStart" inputmode="numeric"></label><label>Daily shift (hours)<input type="number" min="0" max="23" id="sShift" inputmode="numeric"></label></div>
+   <div class="slots" style="grid-template-columns:repeat(3,minmax(0,1fr))"><label>Day 1 Short 1<input type="number" min="0" max="23" id="sD1_0" inputmode="numeric"></label><label>Day 1 Short 2<input type="number" min="0" max="23" id="sD1_1" inputmode="numeric"></label><label>Day 1 Short 3<input type="number" min="0" max="23" id="sD1_2" inputmode="numeric"></label></div>
    <p class="hook" id="sPreview" style="margin:0"></p>
   </div>
   <div class="vc hidden" style="margin-top:12px" id="notifBox">
@@ -214,12 +215,12 @@ const STAGES=["Idea","Script","Clips","Edited","Posted"];
 const SC=["var(--s0)","var(--s1)","var(--s2)","var(--s3)","var(--s4)"];
 const LONG=["Idea picked","Script & list written","Clips gathered","Edited","Posted"];
 const DAYS=30,PER=3,TOTAL=90;
-const START=new Date(2026,11,25);
+const START=new Date(2026,11,22);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad=n=>String(n).padStart(2,"0");
 const sid=(d,s)=>"d"+pad(d)+"-"+s;
-const dateOf=d=>new Date(2026,11,24+d);
+const dateOf=d=>new Date(2026,11,21+d);
 const fmt=(dt,o)=>dt.toLocaleDateString(undefined,o||{weekday:"short",day:"numeric",month:"short"});
 function todayIdx(){const n=new Date();const t=new Date(n.getFullYear(),n.getMonth(),n.getDate());return Math.round((t-START)/864e5)+1}
 
@@ -468,10 +469,10 @@ async function startUpload(id,files){
 }
 
 // ---------- YouTube ----------
-const SETTINGS=()=>Object.assign({start:0,shift:1},V.settings||{});
+const SETTINGS=()=>Object.assign({start:0,shift:1,day1:[16,19,22]},V.settings||{});
 const TZ_OFF=3; // Istanbul is UTC+3 all year
-function slotHour(day,slot){const s=SETTINGS();return (((+s.start||0)+((day-1)*(+s.shift||0))+(slot-1)*8)%24+24)%24}
-function schedFor(day,slot){const h=slotHour(day,slot);return new Date(Date.UTC(2026,11,24+day,h-TZ_OFF,0,0))}
+function slotHour(day,slot){const s=SETTINGS();if(day===1&&Array.isArray(s.day1)&&s.day1[slot-1]!=null)return +s.day1[slot-1];return (((+s.start||0)+((day-1)*(+s.shift||0))+(slot-1)*8)%24+24)%24}
+function schedFor(day,slot){const h=slotHour(day,slot);return new Date(Date.UTC(2026,11,21+day,h-TZ_OFF,0,0))}
 const istHour=d=>(d.getUTCHours()+TZ_OFF)%24;
 const hh=h=>pad(h)+":00";
 const istDT=d=>{const x=new Date(d.getTime()+TZ_OFF*36e5);return x.getUTCFullYear()+"-"+pad(x.getUTCMonth()+1)+"-"+pad(x.getUTCDate())+"T"+pad(x.getUTCHours())+":"+pad(x.getUTCMinutes())};
@@ -528,7 +529,7 @@ async function gget(url,t){const r=await fetch(url,{headers:{Authorization:"Bear
 const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 function rangeDates(){
  const end=new Date();let start;
- if(A.range==="sprint")start=new Date(2026,11,25);else start=new Date(Date.now()-(+A.range-1)*864e5);
+ if(A.range==="sprint")start=new Date(2026,11,22);else start=new Date(Date.now()-(+A.range-1)*864e5);
  if(start>end)start=new Date(Date.now()-27*864e5);
  return [ymd(start),ymd(end)];
 }
@@ -711,10 +712,10 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
  if(b.id==="sdX")$("sd").close();
 });
 // default times
-function renderTimes(){const s=SETTINGS();if($("sStart")&&document.activeElement!==$("sStart"))$("sStart").value=s.start;if($("sShift")&&document.activeElement!==$("sShift"))$("sShift").value=s.shift;
+function renderTimes(){const s=SETTINGS();[0,1,2].forEach(i=>{const el=$("sD1_"+i);if(el&&document.activeElement!==el)el.value=s.day1[i]});if($("sStart")&&document.activeElement!==$("sStart"))$("sStart").value=s.start;if($("sShift")&&document.activeElement!==$("sShift"))$("sShift").value=s.shift;
  if($("sPreview"))$("sPreview").textContent=[1,2,3].map(d=>`Day ${d}: ${[1,2,3].map(x=>hh(slotHour(d,x))).join(", ")}`).join(" · ")}
 document.addEventListener("toggle",e=>{if(e.target.id==="stMore")A.more=e.target.open},true);
-document.addEventListener("change",e=>{const k={sStart:"start",sShift:"shift"}[e.target.id];if(!k)return;const n=Math.max(0,Math.min(23,parseInt(e.target.value,10)||0));const s=SETTINGS();s[k]=n;V.settings=s;persist("videos","settings",JSON.parse(JSON.stringify(s)));render()});
+document.addEventListener("change",e=>{const m=/^sD1_(\d)$/.exec(e.target.id);const k=m?"day1":{sStart:"start",sShift:"shift"}[e.target.id];if(!k)return;const n=Math.max(0,Math.min(23,parseInt(e.target.value,10)||0));const s=SETTINGS();if(m){s.day1=[...s.day1];s.day1[+m[1]]=n}else s[k]=n;V.settings=s;persist("videos","settings",JSON.parse(JSON.stringify(s)));render()});
 
 // ---------- push notifications ----------
 const PUSH={sb:null,uid:null};

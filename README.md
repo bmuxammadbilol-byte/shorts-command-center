@@ -1,6 +1,6 @@
 # Shorts command center
 
-A phone-friendly planner for a 30-day YouTube Shorts sprint: **90 funny Top 5 ranking Shorts, 3 a day, from 25 Dec 2026 to 23 Jan 2027**.
+A phone-friendly planner for a 30-day YouTube Shorts sprint: **90 funny Top 5 ranking Shorts, 3 a day, from 22 Dec 2026 to 20 Jan 2027**.
 
 Website: https://bmuxammadbilol-byte.github.io/shorts-command-center/ (setup steps are in [SETUP.md](SETUP.md))
 
