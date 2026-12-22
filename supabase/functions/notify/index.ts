@@ -27,18 +27,19 @@ async function vapid() {
   return (vapidPub = pub!);
 }
 
-const DAYS = 41; // 22 Dec 2026 to 31 Jan 2027
+const DAYS = 40; // 23 Dec 2026 to 31 Jan 2027
+const EXTRA: Record<number, number> = { 10: 14, 20: 16, 30: 18 }; // 4th Short on these days, Istanbul hour
+const slotsOf = (d: number) => EXTRA[d] ? [1, 2, 3, 4] : [1, 2, 3];
 const TZ = 3; // Istanbul, UTC+3
 const STAGES = ["Idea", "Script", "Clips", "Edited", "Posted"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const sid = (d: number, s: number) => `d${pad(d)}-${s}`;
 const hhmm = (t: number) => { const x = new Date(t + TZ * 36e5); return `${pad(x.getUTCHours())}:${pad(x.getUTCMinutes())}`; };
 function sched(day: number, slot: number, st: any) {
-  const d1 = Array.isArray(st.day1) ? st.day1 : [16, 19, 22]; // Day 1 (22 Dec) started late, own times
-  const h = day === 1 && d1[slot - 1] != null ? +d1[slot - 1] : ((((+st.start || 0) + (day - 1) * (+st.shift || 0) + (slot - 1) * 8) % 24) + 24) % 24;
-  return Date.UTC(2026, 11, 21 + day, h - TZ, 0, 0);
+  const h = slot === 4 && EXTRA[day] ? EXTRA[day] : ((((+st.start || 0) + day * (+st.shift || 0) + (slot - 1) * 8) % 24) + 24) % 24;
+  return Date.UTC(2026, 11, 22 + day, h - TZ, 0, 0);
 }
-const dayStart = (day: number) => Date.UTC(2026, 11, 21 + day, -TZ, 0, 0); // 00:00 Istanbul
+const dayStart = (day: number) => Date.UTC(2026, 11, 22 + day, -TZ, 0, 0); // 00:00 Istanbul
 const WINDOW = 15 * 60e3;
 
 type Msg = { key: string; title: string; body: string; url?: string; tag?: string };
@@ -54,7 +55,7 @@ function plan(rows: { id: string; data: any }[], now: number): Msg[] {
     const am = dayStart(d) + 9 * 36e5;
     if (due(am)) {
       let posted = 0, ready = 0, todo = 0; const times: string[] = [];
-      for (let s = 1; s <= 3; s++) {
+      for (const s of slotsOf(d)) {
         const v = V[sid(d, s)]; const t = v?.publishAt ? Date.parse(v.publishAt) : sched(d, s, st);
         times.push(hhmm(t));
         const stage = v && (v.topic || v.title) ? (v.stage | 0) : -1;
@@ -63,7 +64,7 @@ function plan(rows: { id: string; data: any }[], now: number): Msg[] {
       out.push({ key: `am:${d}`, title: `Day ${d} of ${DAYS}`, tag: `am-${d}`,
         body: `Today's Shorts go out at ${times.join(", ")}. ${posted} posted, ${ready} ready, ${todo} still to finish.`, url: "./#today" });
     }
-    for (let s = 1; s <= 3; s++) {
+    for (const s of slotsOf(d)) {
       const id = sid(d, s), v = V[id];
       const t = v?.publishAt ? Date.parse(v.publishAt) : sched(d, s, st);
       const name = v?.title || v?.topic || `Short ${s}`;
