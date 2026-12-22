@@ -122,6 +122,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .more>summary::after{content:" ▾"}
 .more[open]>summary::after{content:" ▴"}
 .kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tt{display:inline-block;font-size:11px;font-weight:700;line-height:1;padding:3px 6px;border-radius:6px;background:color-mix(in srgb,var(--tc) 22%,transparent);color:var(--ink);border:1px solid var(--tc);white-space:nowrap}
+.chip .tt{margin-top:3px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
 .kpi b{display:block;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:32px;line-height:1.1}
@@ -269,12 +271,17 @@ function renderHead(){
  return s;
 }
 
+// ---------- video types (3 a day, order rotates daily) ----------
+const TYPES={animal:{n:"Funny animals",sh:"Animals",c:"#ff9f1c"},life:{n:"Everyday fails",sh:"Everyday",c:"#2ec4b6"},theme:{n:"Themed fails",sh:"Themed",c:"#9b5de5"}};
+const TORDER=["animal","life","theme"]; // Day 1: animals, everyday, themed; then shifts by one slot each day
+function typeOf(d,s){const v=vid(sid(d,s));return (v&&TYPES[v.type])?v.type:TORDER[((s-1)+(d-1))%3]}
+const tTag=(d,s,long)=>{const t=TYPES[typeOf(d,s)];return `<span class="tt" style="--tc:${t.c}">${long?t.n:t.sh}</span>`};
 // ---------- today ----------
 function card(d,s){
  const id=sid(d,s),v=vid(id),st=stageOf(v);
- if(st<0)return `<div class="vc"><div class="hd"><span class="no">Short ${s} · posts at ${timeLabel(d,s)}</span></div><div class="empty">Empty slot<div class="row" style="justify-content:center;margin-top:10px"><button class="btn p" data-open="${id}">Plan this Short</button></div></div></div>`;
+ if(st<0)return `<div class="vc"><div class="hd"><span class="no">Short ${s} · posts at ${timeLabel(d,s)}</span>${tTag(d,s,1)}</div><div class="empty">Upload: <b>${TYPES[typeOf(d,s)].n}</b><div class="row" style="justify-content:center;margin-top:10px"><button class="btn p" data-open="${id}">Plan this Short</button></div></div></div>`;
  const next=st<4?`<button class="btn ${st===3?"g":"p"}" data-adv="${id}">${st===3?"Mark posted":"Next: "+STAGES[st+1]}</button>`:`<span class="pill" style="--c:var(--s4)"><i></i>Posted. Nice work.</span>`;
- return `<div class="vc" style="--c:${SC[st]}"><div class="hd"><span class="no">Short ${s} · ${timeLabel(d,s)} · ${esc(LONG[st])}</span></div>
+ return `<div class="vc" style="--c:${SC[st]}"><div class="hd"><span class="no">Short ${s} · ${timeLabel(d,s)} · ${esc(LONG[st])}</span>${tTag(d,s,1)}</div>
  <h3>${esc(v.title||v.topic)}</h3>${v.hook?`<p class="hook">“${esc(v.hook)}”</p>`:""}
  <div class="steps">${STAGES.map((n,i)=>`<button class="${i<=st?"on":""}" style="--c:${SC[st]}" data-set="${id}:${i}" aria-pressed="${i===st}">${n}</button>`).join("")}</div>
  <div class="row">${next}<button class="btn" data-open="${id}">Open</button></div></div>`;
@@ -298,8 +305,8 @@ function renderToday(){
 // ---------- calendar ----------
 function chip(d,s){
  const id=sid(d,s),v=vid(id),st=stageOf(v);
- if(st<0)return `<button class="chip e" data-open="${id}" data-slot="${id}"><span class="t">+ Empty</span><span class="s">${timeLabel(d,s)}</span></button>`;
- return `<button class="chip" style="--c:${SC[st]}" data-open="${id}" data-slot="${id}"><span class="t">${esc(v.title||v.topic)}</span><span class="s">${timeLabel(d,s)} · ${STAGES[st]}</span></button>`;
+ if(st<0)return `<button class="chip e" data-open="${id}" data-slot="${id}"><span class="t">+ Empty</span><span class="s">${timeLabel(d,s)}</span>${tTag(d,s)}</button>`;
+ return `<button class="chip" style="--c:${SC[st]}" data-open="${id}" data-slot="${id}"><span class="t">${esc(v.title||v.topic)}</span><span class="s">${timeLabel(d,s)} · ${STAGES[st]}</span>${tTag(d,s)}</button>`;
 }
 function renderCal(){
  const t=todayIdx(),s=stats();
@@ -315,6 +322,7 @@ function openEd(id){
  curEd=id;const v=ensure(id),d=v.day,st=stageOf(v)<0?0:v.stage|0;
  $("edT").textContent=`Day ${d} · Short ${v.slot} · ${fmt(dateOf(d))} · ${timeLabel(d,v.slot)}`;$("edS").textContent="";
  $("edB").innerHTML=`<div class="steps" id="edSt">${STAGES.map((n,i)=>`<button type="button" data-es="${i}" class="${i<=st?"on":""}" style="--c:${SC[st]}">${n}</button>`).join("")}</div>
+ <label>Video type<select id="fType">${Object.entries(TYPES).map(([k,t])=>`<option value="${k}">${t.n}</option>`).join("")}</select></label>
  <label>Ranking topic<input id="fTopic" maxlength="140" placeholder="Top 5 funniest cat fails"></label>
  <label>Title (what viewers see)<input id="fTitle" maxlength="100" placeholder="Top 5 cat fails that broke the internet"></label>
  <label>Hook line (first 2 seconds)<input id="fHook" maxlength="160" placeholder="Number 1 had me crying laughing"></label>
@@ -337,7 +345,7 @@ function openEd(id){
  <div class="row"><button class="btn" type="button" id="edCopy">Copy brief</button><button class="btn ghost" type="button" id="edClear">Clear slot</button></div>
  <button class="btn p" type="button" id="edDone">Done</button>`;
  renderClips();renderUp();renderYT();
- $("fTopic").value=v.topic||"";$("fTitle").value=v.title||"";$("fHook").value=v.hook||"";$("fNotes").value=v.notes||"";
+ $("fType").value=typeOf(v.day,v.slot);$("fTopic").value=v.topic||"";$("fTitle").value=v.title||"";$("fHook").value=v.hook||"";$("fNotes").value=v.notes||"";
  document.querySelectorAll("#edB [data-it]").forEach(el=>{el.value=(v.items[+el.dataset.it]||{})[el.dataset.k]||""});
  document.querySelectorAll("#edB [data-chk]").forEach(el=>{el.checked=!!(v.check&&v.check[el.dataset.chk])});
  $("ed").showModal();
@@ -345,6 +353,7 @@ function openEd(id){
 function closeEd(){if(curEd&&timers[curEd]){clearTimeout(timers[curEd]);saveVideo(curEd,true)}curEd=null;$("ed").close();render()}
 $("ed").addEventListener("input",e=>{
  if(!curEd)return;const v=V[curEd],t=e.target;
+ if(t.id==="fType"){v.type=t.value;saveVideo(curEd,true);render();return}
  if(t.id==="fTopic")v.topic=t.value;else if(t.id==="fTitle")v.title=t.value;else if(t.id==="fHook")v.hook=t.value;else if(t.id==="fNotes")v.notes=t.value;
  else if(t.dataset.it){v.items[+t.dataset.it][t.dataset.k]=t.value}
  else if(t.dataset.chk){v.check=Object.assign({},v.check,{[t.dataset.chk]:t.checked})}
@@ -640,6 +649,9 @@ function renderStats(){
    more+=H2("Best time to post")+`<p class="lead">So far <b>${hh(best.hr)}</b> Istanbul time works best (${nf(best.avg)} views on average).</p>
    <div style="display:grid;gap:6px">${hrs.map(x=>`<div style="display:grid;grid-template-columns:52px minmax(0,1fr) 90px;gap:8px;align-items:center;font-size:14px"><b>${hh(x.hr)}</b><div style="background:var(--se);border-radius:6px;height:18px;overflow:hidden"><div style="height:100%;width:${x.avg/mxh*100}%;background:${x===best?"var(--gold)":"var(--red)"}"></div></div><span style="text-align:right">${nf(x.avg)} <small style="color:var(--mute)">(${x.n})</small></span></div>`).join("")}</div>`}
   const simple=(arr,attr)=>`<div class="vlist">${arr.map((x,i)=>`<button class="vrow" ${attr(x)} style="text-align:left;font:inherit;color:inherit;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;column-gap:10px"><b style="color:var(--mute)">${i+1}</b><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700">${esc(x.title)}</span><span style="text-align:right"><b>${nf(x.views)}</b> <small>views</small></span></button>`).join("")}</div>`;
+  {const g={};for(const x of list){const v=V[x.slot]||{};if(x.status!=="public")continue;const k=typeOf(v.day,v.slot);(g[k]=g[k]||[]).push(x.views)}
+   const rows=Object.entries(g).map(([k,a])=>[k,a.reduce((p,q)=>p+q,0)/a.length,a.length]).sort((a,b)=>b[1]-a[1]);
+   if(rows.length)more+=H2("Views by video type")+`<p class="lead">Average views per Short. Compare after about 12 Shorts.</p>`+barList(rows.map(r=>[r[0],r[1],r[2]]),k=>TYPES[k]?TYPES[k].n:k,v=>nf(v))}
   if(list.length)more+=H2("Sprint Shorts by views")+simple(list,x=>`data-vd="${esc(x.slot)}"`);
   if(allv.length)more+=H2("All recent uploads")+simple(allv,x=>`data-vy="${esc(x.id)}"`);
   more+=H2("Where views come from")+barList((D.traffic&&D.traffic.rows)||[],x=>SRC[x]||x.toLowerCase().replace(/_/g," "));
