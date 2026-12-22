@@ -27,6 +27,7 @@ async function vapid() {
   return (vapidPub = pub!);
 }
 
+const DAYS = 41; // 22 Dec 2026 to 31 Jan 2027
 const TZ = 3; // Istanbul, UTC+3
 const STAGES = ["Idea", "Script", "Clips", "Edited", "Posted"];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -48,7 +49,7 @@ function plan(rows: { id: string; data: any }[], now: number): Msg[] {
   const st = V.settings || { start: 0, shift: 1 };
   const out: Msg[] = [];
   const due = (t: number) => now >= t && now - t < WINDOW;
-  for (let d = 1; d <= 30; d++) {
+  for (let d = 1; d <= DAYS; d++) {
     // Morning summary at 09:00 Istanbul
     const am = dayStart(d) + 9 * 36e5;
     if (due(am)) {
@@ -59,7 +60,7 @@ function plan(rows: { id: string; data: any }[], now: number): Msg[] {
         const stage = v && (v.topic || v.title) ? (v.stage | 0) : -1;
         if (stage === 4) posted++; else if (stage === 3 || v?.yt?.id) ready++; else todo++;
       }
-      out.push({ key: `am:${d}`, title: `Day ${d} of 30`, tag: `am-${d}`,
+      out.push({ key: `am:${d}`, title: `Day ${d} of ${DAYS}`, tag: `am-${d}`,
         body: `Today's Shorts go out at ${times.join(", ")}. ${posted} posted, ${ready} ready, ${todo} still to finish.`, url: "./#today" });
     }
     for (let s = 1; s <= 3; s++) {

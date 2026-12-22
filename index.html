@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shorts</title>
-<meta name="claude:search" content="A planner app for a 30-day YouTube Shorts sprint of 90 Top 5 ranking videos, three a day. You move each video through Idea, Script, Clips, Edited and Posted, see today's three videos, track a posting streak and plan every slot's countdown list. Bold red and black content-creator dashboard, like a production board or kanban tracker for short-form video.">
+<meta name="claude:search" content="A planner app for a 41-day YouTube Shorts sprint of 123 Top 5 ranking videos, three a day. You move each video through Idea, Script, Clips, Edited and Posted, see today's three videos, track a posting streak and plan every slot's countdown list. Bold red and black content-creator dashboard, like a production board or kanban tracker for short-form video.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -153,11 +153,11 @@ a.btn{color:var(--ink)}
 <header>
  <div class="wrap">
   <div class="top">
-   <div><h1 class="big">Shorts</h1><div class="sub">90 ranking Shorts · 3 a day · 22 Dec to 20 Jan</div></div>
+   <div><h1 class="big">Shorts</h1><div class="sub">123 ranking Shorts · 3 a day · 22 Dec to 31 Jan</div></div>
    <button class="btn out hidden" id="signOut">Sign out</button>
   </div>
   <div class="stats">
-   <div class="stat"><b id="sPosted">0/90</b><span>Shorts posted</span></div>
+   <div class="stat"><b id="sPosted">0/123</b><span>Shorts posted</span></div>
    <div class="stat"><b id="sStreak">0</b><span id="sStreakL">day streak</span></div>
    <div class="stat"><b id="sReady">0</b><span>ready ahead</span></div>
   </div>
@@ -182,7 +182,7 @@ a.btn{color:var(--ink)}
  </form>
  <section id="v-today"></section>
  <section id="v-calendar" class="hidden">
-  <h2 class="big">30 days, 90 Shorts</h2>
+  <h2 class="big">41 days, 123 Shorts</h2>
   <p class="lead">Tap any slot to plan or update that Short.</p>
   <div class="days" id="days"></div>
   <div class="vc" style="margin-top:16px" id="timesBox">
@@ -214,7 +214,7 @@ a.btn{color:var(--ink)}
 const STAGES=["Idea","Script","Clips","Edited","Posted"];
 const SC=["var(--s0)","var(--s1)","var(--s2)","var(--s3)","var(--s4)"];
 const LONG=["Idea picked","Script & list written","Clips gathered","Edited","Posted"];
-const DAYS=30,PER=3,TOTAL=90;
+const DAYS=41,PER=3,TOTAL=123;
 const START=new Date(2026,11,22);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -259,7 +259,7 @@ function stats(){
 }
 function renderHead(){
  const s=stats();
- $("sPosted").textContent=s.posted+"/90";
+ $("sPosted").textContent=s.posted+"/"+TOTAL;
  $("sStreak").textContent=s.streak;
  $("sStreakL").textContent=s.streak===1?"day streak":"day streak";
  $("sReady").textContent=s.ready;
@@ -282,8 +282,8 @@ function card(d,s){
 function renderToday(){
  const t=todayIdx();let d,head,lead;
  if(t<1){d=1;head=`Sprint starts in ${1-t} day${1-t===1?"":"s"}`;lead=`Get ahead now. Here's Day 1, ${fmt(dateOf(1))}.`}
- else if(t>DAYS){d=DAYS;const s=stats();head=s.posted>=90?"You did it: 90 Shorts!":"Sprint finished";lead=`${s.posted} of 90 posted. Here's the last day.`}
- else{d=t;head=`Day ${t} of 30`;lead=fmt(dateOf(t),{weekday:"long",day:"numeric",month:"long"})}
+ else if(t>DAYS){d=DAYS;const s=stats();head=s.posted>=TOTAL?`You did it: ${TOTAL} Shorts!`:"Sprint finished";lead=`${s.posted} of ${TOTAL} posted. Here's the last day.`}
+ else{d=t;head=`Day ${t} of ${DAYS}`;lead=fmt(dateOf(t),{weekday:"long",day:"numeric",month:"long"})}
  const left=[0,0,0,0,0,0];for(let s=1;s<=3;s++){const st=stageOf(vid(sid(d,s)));left[st+1]++}
  const todo=[];if(left[0])todo.push([`${left[0]} empty`,"var(--se)"]);
  for(let i=0;i<4;i++)if(left[i+1])todo.push([`${left[i+1]} at ${STAGES[i]}`,SC[i]]);
@@ -776,7 +776,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
 function setStage(id,st){
  const v=ensure(id),was=v.stage|0;v.stage=st;if(st===4&&!v.postedAt)v.postedAt=new Date().toISOString();if(st<4)delete v.postedAt;
  saveVideo(id,true);render();
- if(st===4&&was!==4){const s=stats();const msg=s.posted===90?"90/90. Sprint complete!":s.posted%10===0?`${s.posted}/90 posted. Huge!`:s.dayDone(v.day)?`Day ${v.day} done! Streak: ${s.streak}`:`${s.posted}/90 posted`;toast(msg);boom()}
+ if(st===4&&was!==4){const s=stats();const msg=s.posted===TOTAL?`${TOTAL}/${TOTAL}. Sprint complete!`:s.posted%10===0?`${s.posted}/${TOTAL} posted. Huge!`:s.dayDone(v.day)?`Day ${v.day} done! Streak: ${s.streak}`:`${s.posted}/${TOTAL} posted`;toast(msg);boom()}
 }
 
 // ---------- global clicks ----------
