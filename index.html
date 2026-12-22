@@ -274,7 +274,7 @@ function renderHead(){
 // ---------- video types (3 a day, order rotates daily) ----------
 const TYPES={animal:{n:"Funny animals",sh:"Animals",c:"#ff9f1c"},life:{n:"Everyday fails",sh:"Everyday",c:"#2ec4b6"},theme:{n:"Themed fails",sh:"Themed",c:"#9b5de5"}};
 const TORDER=["animal","life","theme"]; // Day 1: animals, everyday, themed; then shifts by one slot each day
-function typeOf(d,s){const v=vid(sid(d,s));return (v&&TYPES[v.type])?v.type:TORDER[((s-1)+(d-1))%3]}
+function typeOf(d,s){return TORDER[((s-1)+(d-1))%3]}
 const tTag=(d,s,long)=>{const t=TYPES[typeOf(d,s)];return `<span class="tt" style="--tc:${t.c}">${long?t.n:t.sh}</span>`};
 // ---------- today ----------
 function card(d,s){
@@ -322,7 +322,7 @@ function openEd(id){
  curEd=id;const v=ensure(id),d=v.day,st=stageOf(v)<0?0:v.stage|0;
  $("edT").textContent=`Day ${d} · Short ${v.slot} · ${fmt(dateOf(d))} · ${timeLabel(d,v.slot)}`;$("edS").textContent="";
  $("edB").innerHTML=`<div class="steps" id="edSt">${STAGES.map((n,i)=>`<button type="button" data-es="${i}" class="${i<=st?"on":""}" style="--c:${SC[st]}">${n}</button>`).join("")}</div>
- <label>Video type<select id="fType">${Object.entries(TYPES).map(([k,t])=>`<option value="${k}">${t.n}</option>`).join("")}</select></label>
+ <div style="font-size:15px">Video type: ${tTag(v.day,v.slot,1)}</div>
  <label>Ranking topic<input id="fTopic" maxlength="140" placeholder="Top 5 funniest cat fails"></label>
  <label>Title (what viewers see)<input id="fTitle" maxlength="100" placeholder="Top 5 cat fails that broke the internet"></label>
  <label>Hook line (first 2 seconds)<input id="fHook" maxlength="160" placeholder="Number 1 had me crying laughing"></label>
@@ -345,7 +345,7 @@ function openEd(id){
  <div class="row"><button class="btn" type="button" id="edCopy">Copy brief</button><button class="btn ghost" type="button" id="edClear">Clear slot</button></div>
  <button class="btn p" type="button" id="edDone">Done</button>`;
  renderClips();renderUp();renderYT();
- $("fType").value=typeOf(v.day,v.slot);$("fTopic").value=v.topic||"";$("fTitle").value=v.title||"";$("fHook").value=v.hook||"";$("fNotes").value=v.notes||"";
+ $("fTopic").value=v.topic||"";$("fTitle").value=v.title||"";$("fHook").value=v.hook||"";$("fNotes").value=v.notes||"";
  document.querySelectorAll("#edB [data-it]").forEach(el=>{el.value=(v.items[+el.dataset.it]||{})[el.dataset.k]||""});
  document.querySelectorAll("#edB [data-chk]").forEach(el=>{el.checked=!!(v.check&&v.check[el.dataset.chk])});
  $("ed").showModal();
@@ -353,7 +353,6 @@ function openEd(id){
 function closeEd(){if(curEd&&timers[curEd]){clearTimeout(timers[curEd]);saveVideo(curEd,true)}curEd=null;$("ed").close();render()}
 $("ed").addEventListener("input",e=>{
  if(!curEd)return;const v=V[curEd],t=e.target;
- if(t.id==="fType"){v.type=t.value;saveVideo(curEd,true);render();return}
  if(t.id==="fTopic")v.topic=t.value;else if(t.id==="fTitle")v.title=t.value;else if(t.id==="fHook")v.hook=t.value;else if(t.id==="fNotes")v.notes=t.value;
  else if(t.dataset.it){v.items[+t.dataset.it][t.dataset.k]=t.value}
  else if(t.dataset.chk){v.check=Object.assign({},v.check,{[t.dataset.chk]:t.checked})}
