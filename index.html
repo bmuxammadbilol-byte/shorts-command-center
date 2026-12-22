@@ -384,7 +384,7 @@ function brief(v){return `${v.title||v.topic}\nTopic: ${v.topic}\nHook: ${v.hook
 // ---------- clips ----------
 function renderUp(){
  if(!curEd||!$("upWrap"))return;
- $("upWrap").innerHTML=!GD.on?"":tokOk("drive")?`<label class="btn p fbtn">Upload clips<input type="file" id="upFile" accept="video/*,image/*" multiple></label>`:`<button class="btn p" type="button" id="gdConnect">Connect Google Drive</button>`;
+ $("upWrap").innerHTML=!GD.on?gdMsg():tokOk("drive")?`<label class="btn p fbtn">Upload clips<input type="file" id="upFile" accept="video/*,image/*" multiple></label>`:`<button class="btn p" type="button" id="gdConnect">Connect Google Drive</button>`;
 }
 function renderClips(){
  if(!curEd)return;const v=V[curEd],c=Array.isArray(v.clips)?v.clips:[];
@@ -398,11 +398,28 @@ const TOK={drive:lsGet("shorts.tok.drive")||{t:null,exp:0},yt:lsGet("shorts.tok.
 const SRV={deployed:null};
 function setTok(kind,t,expiresIn){TOK[kind]={t,exp:Date.now()+expiresIn*1000};lsSet("shorts.tok."+kind,TOK[kind])}
 const GD={on:false,folder:null};
+const SITE="https://bmuxammadbilol-byte.github.io/shorts-command-center/";
+function gdRefresh(){if(curEd){renderUp();renderYT()}renderStats()}
 function gdInit(){
  const cfg=window.SHORTS_CONFIG||{};
- if(!cfg.googleClientId||/YOUR/.test(cfg.googleClientId)||window.claude)return;
- loadScript("https://accounts.google.com/gsi/client").then(()=>{GD.on=true;GD.cfg=cfg;if(curEd){renderUp();renderYT()}renderStats()}).catch(()=>{});
+ if(window.claude){GD.why="claude";return}
+ if(!cfg.googleClientId||/YOUR/.test(cfg.googleClientId)){GD.why="noid";return}
+ if(GD.loading)return;GD.loading=true;GD.why="loading";gdRefresh();
+ const fail=()=>{GD.loading=false;GD.why="failed";gdRefresh()};
+ const t=setTimeout(fail,15000);
+ const s0=document.querySelector('script[src="https://accounts.google.com/gsi/client"]');if(s0)s0.remove();
+ loadScript("https://accounts.google.com/gsi/client").then(()=>{clearTimeout(t);GD.loading=false;
+  if(!(window.google&&google.accounts&&google.accounts.oauth2))return fail();
+  GD.on=true;GD.why="";GD.cfg=cfg;gdRefresh()}).catch(()=>{clearTimeout(t);fail()});
 }
+// What to show in place of the Google buttons when Google isn't ready
+function gdMsg(){
+ if(GD.why==="claude")return `<p class="note" style="margin:6px 0">Uploading works on the website, not inside Claude. <a href="${SITE}" target="_blank" rel="noopener">Open the Shorts website</a></p>`;
+ if(GD.why==="failed")return `<p class="note" style="margin:6px 0">Google didn't load, so uploads are off for now. Check your internet, and turn off any ad blocker or VPN for this site. <button class="btn" type="button" id="gdRetry">Try again</button></p>`;
+ if(GD.why==="noid")return `<p class="note" style="margin:6px 0">Google isn't set up in config.js yet.</p>`;
+ return `<p class="up" style="margin:6px 0">Loading Google…</p>`;
+}
+document.addEventListener("click",e=>{const b=e.target.closest("#gdRetry");if(b){e.stopPropagation();gdInit()}},true);
 // Ask the server for a fresh access token (it keeps a long-lived Google key). Never opens a popup.
 async function srvToken(kind){
  if(!PUSH.sb)return null;
@@ -490,7 +507,7 @@ function timeLabel(d,s){const v=vid(sid(d,s));const w=v?whenFor(v):schedFor(d,s)
 function tokOk(kind){const T=TOK[kind||"yt"];return !!T.t&&Date.now()<T.exp-60000}
 function renderYT(){
  const box=$("ytBox");if(!box||!curEd)return;const v=V[curEd];
- if(!GD.on){box.innerHTML="";return}
+ if(!GD.on){box.innerHTML=`<div class="yt"><div style="font-size:13px;font-weight:600;color:var(--mute)">YouTube</div>${gdMsg()}</div>`;return}
  const y=v.yt,when=whenFor(v);
  let html=`<div class="yt"><div style="font-size:13px;font-weight:600;color:var(--mute)">YouTube</div>
  <label>Publish at (Istanbul time)<input type="datetime-local" id="ytWhen" value="${istDT(when)}"></label>${v.publishAt?`<button class="btn ghost" type="button" id="ytReset">Back to schedule (${hh(slotHour(v.day,v.slot))})</button>`:""}`;
@@ -616,7 +633,7 @@ const H2=t=>`<h2 class="big" style="font-size:24px;margin-top:24px">${t}</h2>`;
 function renderStats(){
  const el=$("v-stats");if(!el)return;
  if(window.claude){el.innerHTML=`<h2 class="big">Analytics</h2><p class="lead">Channel analytics work on the website version of the app.</p>`;return}
- if(!GD.on){el.innerHTML=`<h2 class="big">Analytics</h2><p class="lead">Add your Google Client ID to config.js to see your channel stats here.</p>`;return}
+ if(!GD.on){el.innerHTML=`<h2 class="big">Analytics</h2>${gdMsg()}`;return}
  const RNG=[["7","7 days"],["28","28 days"],["90","90 days"],["sprint","Sprint"]];
  let h=`<h2 class="big">Analytics</h2>
  <div class="row" style="margin-top:4px">${tokOk("yt")?`<button class="btn" id="stRefresh"${A.busy?" disabled":""}>${A.busy?"Loading…":"Refresh"}</button>`:`<button class="btn p" id="stConnect">Connect YouTube</button>`}${A.data?`<span class="up" style="align-self:center">Updated ${A.data.at.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})}</span>`:""}</div>`;
