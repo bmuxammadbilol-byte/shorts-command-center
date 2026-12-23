@@ -883,6 +883,7 @@ function migrate2(){
   const writes=Object.keys(moved).map(ns=>{V[sid(d,+ns)]=moved[ns];return persist("videos",sid(d,+ns),JSON.parse(JSON.stringify(moved[ns])))});
   Promise.all(writes).then(r=>{if(r.some(x=>x===false))return;for(const [s] of old)if(!moved[s]){delete V[sid(d,s)];persist("videos",sid(d,s),null)}render()}); // delete old copies only after the new ones saved
  }
+ const d1=V["d01-1"];if(d1&&d1.yt&&d1.yt.id==="4O5EtEKHx1I"&&!d1.channel){d1.channel="reacts";persist("videos","d01-1",JSON.parse(JSON.stringify(d1)))} // went live on Your Dude Reacts on 23 Dec
  V.settings=Object.assign({},SETTINGS(),V.settings||{},{layout:2});persist("videos","settings",JSON.parse(JSON.stringify(V.settings)));render();
 }
 function apply(rows){ // rows: [[id,data]]
