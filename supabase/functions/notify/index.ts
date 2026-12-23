@@ -44,12 +44,19 @@ const WINDOW = 15 * 60e3;
 
 type Msg = { key: string; title: string; body: string; url?: string; tag?: string };
 
+// AKI sleeps 01:00 to 09:00 Istanbul: nothing is sent then, and Shorts timed inside it get one reminder at 22:00 the evening before.
+const istH = (t: number) => new Date(t + TZ * 36e5).getUTCHours();
+const quiet = (t: number) => { const h = istH(t); return h >= 1 && h < 9; };
+const istMidnight = (t: number) => Math.floor((t + TZ * 36e5) / 864e5) * 864e5 - TZ * 36e5;
+
 function plan(rows: { id: string; data: any }[], now: number): Msg[] {
   const V: Record<string, any> = {};
   for (const r of rows) V[r.id] = r.data;
   const st = V.settings || { start: 0, shift: 1 };
   const out: Msg[] = [];
+  if (quiet(now)) return out;
   const due = (t: number) => now >= t && now - t < WINDOW;
+  const nights: Record<number, string[]> = {}; // evening (22:00) time -> lines
   for (let d = 1; d <= DAYS; d++) {
     // Morning summary at 09:00 Istanbul
     const am = dayStart(d) + 9 * 36e5;
@@ -59,7 +66,7 @@ function plan(rows: { id: string; data: any }[], now: number): Msg[] {
         const v = V[sid(d, s)]; const t = v?.publishAt ? Date.parse(v.publishAt) : sched(d, s, st);
         times.push(hhmm(t));
         const stage = v && (v.topic || v.title) ? (v.stage | 0) : -1;
-        if (stage === 4) posted++; else if (stage === 3 || v?.yt?.id) ready++; else todo++;
+        if (stage === 4 || v?.yt?.id) posted++; else if (stage === 3 || v?.final) ready++; else todo++;
       }
       out.push({ key: `am:${d}`, title: `Day ${d} of ${DAYS}`, tag: `am-${d}`,
         body: `Today's Shorts go out at ${times.join(", ")}. ${posted} posted, ${ready} ready, ${todo} still to finish.`, url: "./#today" });
@@ -67,19 +74,31 @@ function plan(rows: { id: string; data: any }[], now: number): Msg[] {
     for (const s of slotsOf(d)) {
       const id = sid(d, s), v = V[id];
       const t = v?.publishAt ? Date.parse(v.publishAt) : sched(d, s, st);
-      const name = v?.title || v?.topic || `Short ${s}`;
+      const name = v?.title || v?.topic || `Day ${d}, Short ${s}`;
       const stage = v && (v.topic || v.title) ? (v.stage | 0) : -1;
-      if (due(t - 60 * 60e3) && !v?.yt?.id && stage < 4) {
-        const body = stage < 0 ? `Day ${d}, Short ${s} posts at ${hhmm(t)} and isn't planned yet.`
-          : stage < 3 ? `"${name}" posts at ${hhmm(t)} and is still at ${STAGES[stage]}. Time to finish it!`
-          : `"${name}" is edited. Upload it before ${hhmm(t)}.`;
-        out.push({ key: `rem:${id}`, title: "1 hour to go", body, url: "./#today", tag: `rem-${id}` });
+      const done = stage === 4 || !!v?.yt?.id, ready = stage === 3 || !!v?.final;
+      if (done) continue;
+      if (quiet(t)) {
+        const eve = istMidnight(t) - 2 * 36e5;
+        (nights[eve] = nights[eve] || []).push(`${hhmm(t)} ${ready ? `"${name}"` : `${name} (not finished yet)`}`);
+        continue;
       }
-      if (due(t) && v?.yt?.id) {
-        out.push({ key: `live:${id}`, title: "Your Short is live", body: `"${name}" just went live. Go reply to the first comments!`,
-          url: `https://www.youtube.com/shorts/${v.yt.id}`, tag: `live-${id}` });
+      if (due(t - 60 * 60e3) && !ready) {
+        const body = stage < 0 ? `${name} posts at ${hhmm(t)} and isn't planned yet.`
+          : `"${name}" posts at ${hhmm(t)} and is still at ${STAGES[stage]}. Time to finish it!`;
+        out.push({ key: `rem:${id}`, title: "1 hour to go", body, url: `./#post=${id}`, tag: `rem-${id}` });
+      }
+      if (due(t)) {
+        out.push({ key: `post:${id}`, title: "Time to post", tag: `post-${id}`, url: `./#post=${id}`,
+          body: ready ? `"${name}" is due now. Tap for the video, title and description, then post it in the YouTube app.`
+            : `${name} was due at ${hhmm(t)} but isn't finished. Tap to open it.` });
       }
     }
+  }
+  for (const [eve, lines] of Object.entries(nights)) {
+    if (!due(+eve)) continue;
+    out.push({ key: `night:${eve}`, title: `Schedule tonight's ${lines.length > 1 ? lines.length + " Shorts" : "Short"} before bed`, tag: `night-${eve}`, url: "./#today",
+      body: `You'll be asleep when ${lines.length > 1 ? "these go" : "this goes"} out. In the YouTube app, upload and set Visibility → Schedule: ${lines.join("; ")}.` });
   }
   return out;
 }
@@ -159,7 +178,7 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer /i, "");
     const { data: u } = await sb.auth.getUser(jwt);
     if (!u?.user) return new Response(JSON.stringify({ error: "not signed in" }), { status: 401, headers: cors });
-    const n = await sendTo(u.user.id, [{ key: "test", title: "Notifications are on", body: "You'll get reminders, live alerts and your morning summary here.", url: "./#today" }]);
+    const n = await sendTo(u.user.id, [{ key: "test", title: "Notifications are on", body: "You'll get posting reminders and your morning summary here. Nothing is sent from 01:00 to 09:00.", url: "./#today" }]);
     return new Response(JSON.stringify({ sent: n }), { headers: cors });
   }
 
@@ -172,7 +191,7 @@ Deno.serve(async (req) => {
   for (const owner of owners) {
     const { data: rows } = await sb.from("videos").select("id,data").eq("owner", owner);
     const msgs = plan(rows || [], now);
-    try { const sm = await subsMsg(owner, now); if (sm) msgs.push(sm); } catch (_) {}
+    if (!quiet(now)) try { const sm = await subsMsg(owner, now); if (sm) msgs.push(sm); } catch (_) {}
     try { const sm = await statsMsg(owner, rows || [], now); if (sm) msgs.push(sm); } catch (_) {}
     if (!msgs.length) continue;
     const { data: done } = await sb.from("push_log").select("key").eq("owner", owner).in("key", msgs.map(m => m.key));

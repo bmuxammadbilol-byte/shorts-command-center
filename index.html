@@ -367,10 +367,12 @@ $("ed").addEventListener("click",e=>{
  if(b.dataset.find){window.open(findUrl(b.dataset.find,v,+b.dataset.fi),"_blank","noopener");return}
  if(b.dataset.es){setStage(id,+b.dataset.es);const st=v.stage;document.querySelectorAll("#edSt button").forEach((x,i)=>{x.classList.toggle("on",i<=st);x.style.setProperty("--c",SC[st])})}
  else if(b.id==="edDone"||b.id==="edX")closeEd();
- else if(b.id==="gdConnect"){connectG("drive").then(()=>{renderUp();toast("Drive connected")},e=>toast("Drive not connected: "+e.message))}
+ else if(b.id==="gdConnect"){connectG("drive").then(()=>{renderUp();renderYT();toast("Drive connected")},e=>toast("Drive not connected: "+e.message))}
  else if(b.id==="ytConnect"){connectG("yt").then(()=>{renderYT();toast("YouTube connected")},e=>toast("YouTube not connected: "+e.message))}
- else if(b.id==="ytLink"){const m=$("ytId").value.trim().match(/(?:shorts\/|v=|youtu\.be\/|^)([\w-]{11})(?:[?&#\/]|$)/);if(!m){toast("Paste a YouTube link or video ID");return}v.yt={...(v.yt||{}),id:m[1],linkedAt:new Date().toISOString()};saveVideo(id,true);renderYT();toast("Video linked")}
+ else if(b.id==="ytLink"){const m=$("ytId").value.trim().match(/(?:shorts\/|v=|youtu\.be\/|^)([\w-]{11})(?:[?&#\/]|$)/);if(!m){toast("Paste a YouTube link or video ID");return}v.yt={...(v.yt||{}),id:m[1],linkedAt:new Date().toISOString()};v.stage=4;v.postedAt=v.postedAt||new Date().toISOString();saveVideo(id,true);renderYT();toast("Video linked")}
  else if(b.id==="ytReset"){v.publishAt="";saveVideo(id,true);renderYT();render()}
+ else if(b.id==="cpTitle"||b.id==="cpDesc"){const t=b.id==="cpTitle"?ytTitle(v):ytDesc(v);navigator.clipboard.writeText(t).then(()=>toast(b.id==="cpTitle"?"Title copied":"Description copied"),()=>toast("Couldn't copy"))}
+ else if(b.id==="finRm"){if(b.dataset.sure){delete v.final;saveVideo(id,true);renderYT();render()}else{b.dataset.sure=1;b.textContent="Tap to confirm"}}
  else if(b.id==="ytUnlink"){if(b.dataset.sure){delete v.yt;saveVideo(id,true);renderYT()}else{b.dataset.sure=1;b.textContent="Tap to confirm"}}
  else if(b.id==="clipAdd"){const u=$("clipUrl").value.trim();if(!/^https:\/\//.test(u)){toast("Paste a link that starts with https://");return}addClip(id,{name:u.replace(/^https:\/\/(www\.)?/,"").slice(0,60),url:u});$("clipUrl").value=""}
  else if(b.dataset.rmclip){if(b.dataset.sure){v.clips.splice(+b.dataset.rmclip,1);saveVideo(id,true);renderClips()}else{b.dataset.sure=1;b.textContent="Remove?";b.style.minWidth="80px"}}
@@ -379,7 +381,7 @@ $("ed").addEventListener("click",e=>{
 });
 $("ed").addEventListener("change",e=>{
  if(e.target.id==="ytWhen"&&curEd){const v=V[curEd];v.publishAt=e.target.value?new Date(e.target.value+":00+03:00").toISOString():"";saveVideo(curEd,true);renderYT();render();return}
- if(e.target.id==="ytFile"&&curEd&&e.target.files.length){const f=e.target.files[0];e.target.value="";ytUpload(curEd,f);return}if(e.target.id==="upFile"&&curEd&&e.target.files.length){const fs=[...e.target.files];e.target.value="";startUpload(curEd,fs)}});
+ if(e.target.id==="finFile"&&curEd&&e.target.files.length){const f=e.target.files[0];e.target.value="";saveFinal(curEd,f);return}if(e.target.id==="upFile"&&curEd&&e.target.files.length){const fs=[...e.target.files];e.target.value="";startUpload(curEd,fs)}});
 $("ed").addEventListener("cancel",e=>{e.preventDefault();closeEd()});
 function clearSlot(id){clearTimeout(timers[id]);delete V[id];persist("videos",id,null);curEd=null;$("ed").close();render()}
 function brief(v){return `${v.title||v.topic}\nTopic: ${v.topic}\nHook: ${v.hook}\n`+[4,3,2,1,0].map(i=>`#${i+1} ${v.items[i].name}${v.items[i].label?" — "+v.items[i].label:""}`).join("\n")+(v.notes?`\nNotes: ${v.notes}`:"")+(Array.isArray(v.clips)&&v.clips.length?"\nClips:\n"+v.clips.map(c=>c.url).join("\n"):"")}
@@ -509,17 +511,39 @@ const localDT=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T
 function whenFor(v){return v.publishAt?new Date(v.publishAt):schedFor(v.day,v.slot)}
 function timeLabel(d,s){const v=vid(sid(d,s));const w=v?whenFor(v):schedFor(d,s);return pad(istHour(w))+":"+pad(w.getUTCMinutes())}
 function tokOk(kind){const T=TOK[kind||"yt"];return !!T.t&&Date.now()<T.exp-60000}
+const ytTitle=v=>(v.title||v.topic||`Top 5 – Day ${v.day}`).slice(0,100);
+function ytDesc(v){const cred=[4,3,2,1,0].map(i=>v.items[i]&&v.items[i].src?`#${i+1}: ${v.items[i].src}`:"").filter(Boolean);
+ return [v.hook,"",...[4,3,2,1,0].map(i=>v.items[i]&&v.items[i].name?`#${i+1} ${v.items[i].name}`:"").filter(Boolean),...(cred.length?["","Credits:",...cred]:[]),"","#shorts #funny #top5"].join("\n").replace(/[<>]/g,"").slice(0,4900)}
+const isNight=w=>{const h=istHour(w);return h>=1&&h<9}; // AKI sleeps 01:00 to 09:00
 function renderYT(){
  const box=$("ytBox");if(!box||!curEd)return;const v=V[curEd];
- if(!GD.on){box.innerHTML=`<div class="yt"><div style="font-size:13px;font-weight:600;color:var(--mute)">YouTube</div>${gdMsg()}</div>`;return}
- const y=v.yt,when=whenFor(v);
- let html=`<div class="yt"><div style="font-size:13px;font-weight:600;color:var(--mute)">YouTube</div>
- <label>Publish at (Istanbul time)<input type="datetime-local" id="ytWhen" value="${istDT(when)}"></label><p class="hook" style="margin:4px 0">${when.getTime()>Date.now()+2*60000?"When you upload, it waits and goes live at this time.":"This time has passed, so it goes live the moment you upload."}</p>${v.publishAt?`<button class="btn ghost" type="button" id="ytReset">Back to schedule (${hh(slotHour(v.day,v.slot))})</button>`:""}`;
- if(y&&y.id){html+=`<div>${y.uploadedAt?"Uploaded":"Linked"}: <a href="https://www.youtube.com/shorts/${esc(y.id)}" target="_blank" rel="noopener">youtube.com/shorts/${esc(y.id)}</a>${y.publishAt?` · scheduled for ${esc(new Date(y.publishAt).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))}`:""}${y.locked?` · <b>kept private by YouTube</b>, finish it in <a href="https://studio.youtube.com/video/${esc(y.id)}/edit" target="_blank" rel="noopener">Studio</a>`:""}</div>
-  <div class="row"><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://studio.youtube.com/video/${esc(y.id)}/edit" target="_blank" rel="noopener">Open in YouTube Studio</a><button class="btn p" type="button" data-vy="${esc(y.id)}">See this video's stats</button><button class="btn ghost" type="button" id="ytUnlink">Unlink</button></div>`}
- else{html+=tokOk("yt")?`<div class="row"><label class="btn p fbtn">Upload final video<input type="file" id="ytFile" accept="video/*"></label></div>`:`<div class="row"><button class="btn p" type="button" id="ytConnect">Connect YouTube</button></div>`;
-  html+=`<div class="row"><input id="ytId" placeholder="Or paste a YouTube link you posted" style="flex:1 1 200px"><button class="btn" type="button" id="ytLink">Link</button></div>`}
+ const y=v.yt,when=whenFor(v),f=v.final,night=isNight(when),past=when.getTime()<Date.now();
+ const tl=pad(istHour(when))+":"+pad(when.getUTCMinutes());
+ let html=`<div class="yt"><div style="font-size:13px;font-weight:600;color:var(--mute)">Post it on YouTube</div>
+ <label>Posts at (Istanbul time)<input type="datetime-local" id="ytWhen" value="${istDT(when)}"></label>${v.publishAt?`<button class="btn ghost" type="button" id="ytReset">Back to schedule (${hh(slotHour(v.day,v.slot))})</button>`:""}
+ <p class="hook" style="margin:4px 0">${night?`Night Short (you're asleep at ${tl}). You'll get a reminder at 22:00 the evening before: upload it in the YouTube app and set <b>Visibility → Schedule</b> for ${tl}.`:`You'll get a notification at ${tl}. Then post it in the YouTube app.`}</p>`;
+ html+=f?`<div>Final video: <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name||"open in Drive")}</a> <button class="btn ghost" type="button" id="finRm">Remove</button></div>`
+  :!GD.on?gdMsg():tokOk("drive")?`<div class="row"><label class="btn p fbtn">Save final video<input type="file" id="finFile" accept="video/*"></label></div>`:`<div class="row"><button class="btn p" type="button" id="gdConnect">Connect Google Drive to save the final video</button></div>`;
+ html+=`<div class="row"><button class="btn" type="button" id="cpTitle">Copy title</button><button class="btn" type="button" id="cpDesc">Copy description</button><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://www.youtube.com/upload" target="_blank" rel="noopener">Open YouTube</a></div>`;
+ if(y&&y.id){html+=`<div>Posted: <a href="https://www.youtube.com/shorts/${esc(y.id)}" target="_blank" rel="noopener">youtube.com/shorts/${esc(y.id)}</a>${y.locked?` · <b>locked private by YouTube</b>. It can't be made public; upload the file again in the YouTube app.`:""}</div>
+  <div class="row"><button class="btn p" type="button" data-vy="${esc(y.id)}">See this video's stats</button><button class="btn ghost" type="button" id="ytUnlink">Unlink</button></div>`}
+ else html+=`<div class="row"><input id="ytId" placeholder="After posting, paste the YouTube link" style="flex:1 1 200px"><button class="btn" type="button" id="ytLink">Link</button></div>`;
  html+=`<div class="up" id="ytState"></div></div>`;box.innerHTML=html;
+}
+async function saveFinal(id,file){
+ if(upBusy){toast("An upload is already running");return}upBusy=true;const st=m=>{if(curEd===id&&$("ytState"))$("ytState").innerHTML=m};
+ try{const t=await gdToken("drive");const folder=await gdFolder(t);const v=ensure(id);
+  const name=`FINAL Day ${pad(v.day)} Short ${v.slot} - ${ytTitle(v).replace(/[\\/:*?"<>|]/g,"")}${(file.name.match(/\.[^.]+$/)||[".mp4"])[0]}`;
+  const init=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink",{method:"POST",
+   headers:{Authorization:"Bearer "+t,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":file.type||"video/mp4","X-Upload-Content-Length":String(file.size)},body:JSON.stringify({name,parents:[folder]})});
+  const loc=init.headers.get("Location");if(!init.ok||!loc)throw new Error("Drive refused the upload ("+init.status+")");
+  const res=await new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open("PUT",loc);x.setRequestHeader("Content-Type",file.type||"video/mp4");
+   x.upload.onprogress=e=>{if(e.lengthComputable){const pc=Math.round(e.loaded/e.total*100);st(`Saving final video… ${pc}%<progress max="100" value="${pc}"></progress>`)}};
+   x.onload=()=>x.status<300?ok(JSON.parse(x.responseText)):no(new Error("Upload failed ("+x.status+")"));x.onerror=()=>no(new Error("Upload interrupted"));x.send(file)});
+  v.final={name:res.name||name,driveId:res.id,url:res.webViewLink||`https://drive.google.com/file/d/${res.id}/view`,size:file.size,at:new Date().toISOString()};
+  if((v.stage|0)<3)v.stage=3;saveVideo(id,true);render();if(curEd===id)renderYT();toast("Final video saved");
+ }catch(e){st("Save stopped: "+esc(e.message));toast("Save stopped")}
+ upBusy=false;
 }
 let ytBusy=false;
 async function ytUpload(id,file){
@@ -529,9 +553,7 @@ async function ytUpload(id,file){
  try{
   const t=await gdToken();
   const when=whenFor(v),future=when.getTime()>Date.now()+2*60000; // time passed: public now; else scheduled
-  const title=(v.title||v.topic||`Top 5 – Day ${v.day}`).slice(0,100);
-  const cred=[4,3,2,1,0].map(i=>v.items[i]&&v.items[i].src?`#${i+1}: ${v.items[i].src}`:"").filter(Boolean);
-  const desc=[v.hook,"",...[4,3,2,1,0].map(i=>v.items[i]&&v.items[i].name?`#${i+1} ${v.items[i].name}`:"").filter(Boolean),...(cred.length?["","Credits:",...cred]:[]),"","#shorts #funny #top5"].join("\n").replace(/[<>]/g,"").slice(0,4900);
+  const title=ytTitle(v);const desc=ytDesc(v);
   const meta={snippet:{title,description:desc,categoryId:"23",tags:["shorts","top 5","funny"]},status:{privacyStatus:future?"private":"public",selfDeclaredMadeForKids:false,...(future?{publishAt:when.toISOString()}:{})}};
   st("Starting upload…");
   const init=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",{method:"POST",
@@ -821,7 +843,8 @@ document.addEventListener("click",e=>{
  else if(b.dataset.set){const[id,i]=b.dataset.set.split(":");setStage(id,+i)}
 });
 // ---------- routing ----------
-function route(){const v=["today","calendar","stats"].includes(location.hash.slice(1))?location.hash.slice(1):"today";
+function route(){const pm=/^#post=(d\d\d-[1-4])$/.exec(location.hash);if(pm){if(!loaded){route.pend=pm[1]}else{history.replaceState(null,"","#today");setTimeout(()=>openEd(pm[1]),0)}}
+ const v=["today","calendar","stats"].includes(location.hash.slice(1))?location.hash.slice(1):"today";
  for(const k of ["today","calendar","stats"])$("v-"+k).classList.toggle("hidden",k!==v);
  document.querySelectorAll("nav a").forEach(a=>{if(a.dataset.v===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
  if(v==="stats"&&!A.data&&tokOk("yt"))loadStats();
@@ -872,7 +895,7 @@ async function useSupabase(){
  async function pull(){
   const {data,error}=await sb.from("videos").select("id,data");
   if(error){say("Couldn't load your sprint: "+error.message);return}
-  loaded=true;clearTimeout(loadT);say("");apply(data.map(r=>[r.id,r.data]));
+  loaded=true;clearTimeout(loadT);say("");apply(data.map(r=>[r.id,r.data]));if(route.pend){const id=route.pend;route.pend=null;history.replaceState(null,"","#today");setTimeout(()=>openEd(id),0)}
  }
  async function start(user){
   if(uid===user.id)return;uid=user.id;
