@@ -513,8 +513,8 @@ function renderYT(){
  if(!GD.on){box.innerHTML=`<div class="yt"><div style="font-size:13px;font-weight:600;color:var(--mute)">YouTube</div>${gdMsg()}</div>`;return}
  const y=v.yt,when=whenFor(v);
  let html=`<div class="yt"><div style="font-size:13px;font-weight:600;color:var(--mute)">YouTube</div>
- <label>Publish at (Istanbul time)<input type="datetime-local" id="ytWhen" value="${istDT(when)}"></label>${v.publishAt?`<button class="btn ghost" type="button" id="ytReset">Back to schedule (${hh(slotHour(v.day,v.slot))})</button>`:""}`;
- if(y&&y.id){html+=`<div>${y.uploadedAt?"Uploaded":"Linked"}: <a href="https://www.youtube.com/shorts/${esc(y.id)}" target="_blank" rel="noopener">youtube.com/shorts/${esc(y.id)}</a>${y.publishAt?` · scheduled for ${esc(new Date(y.publishAt).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))}`:""}</div>
+ <label>Publish at (Istanbul time)<input type="datetime-local" id="ytWhen" value="${istDT(when)}"></label><p class="hook" style="margin:4px 0">${when.getTime()>Date.now()+2*60000?"When you upload, it waits and goes live at this time.":"This time has passed, so it goes live the moment you upload."}</p>${v.publishAt?`<button class="btn ghost" type="button" id="ytReset">Back to schedule (${hh(slotHour(v.day,v.slot))})</button>`:""}`;
+ if(y&&y.id){html+=`<div>${y.uploadedAt?"Uploaded":"Linked"}: <a href="https://www.youtube.com/shorts/${esc(y.id)}" target="_blank" rel="noopener">youtube.com/shorts/${esc(y.id)}</a>${y.publishAt?` · scheduled for ${esc(new Date(y.publishAt).toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))}`:""}${y.locked?` · <b>kept private by YouTube</b>, finish it in <a href="https://studio.youtube.com/video/${esc(y.id)}/edit" target="_blank" rel="noopener">Studio</a>`:""}</div>
   <div class="row"><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center" href="https://studio.youtube.com/video/${esc(y.id)}/edit" target="_blank" rel="noopener">Open in YouTube Studio</a><button class="btn p" type="button" data-vy="${esc(y.id)}">See this video's stats</button><button class="btn ghost" type="button" id="ytUnlink">Unlink</button></div>`}
  else{html+=tokOk("yt")?`<div class="row"><label class="btn p fbtn">Upload final video<input type="file" id="ytFile" accept="video/*"></label></div>`:`<div class="row"><button class="btn p" type="button" id="ytConnect">Connect YouTube</button></div>`;
   html+=`<div class="row"><input id="ytId" placeholder="Or paste a YouTube link you posted" style="flex:1 1 200px"><button class="btn" type="button" id="ytLink">Link</button></div>`}
@@ -527,7 +527,7 @@ async function ytUpload(id,file){
  const v=ensure(id),st=m=>{if(curEd===id&&$("ytState"))$("ytState").innerHTML=m};
  try{
   const t=await gdToken();
-  const when=whenFor(v),future=when.getTime()>Date.now()+15*60000;
+  const when=whenFor(v),future=when.getTime()>Date.now()+2*60000; // time passed: public now; else scheduled
   const title=(v.title||v.topic||`Top 5 – Day ${v.day}`).slice(0,100);
   const cred=[4,3,2,1,0].map(i=>v.items[i]&&v.items[i].src?`#${i+1}: ${v.items[i].src}`:"").filter(Boolean);
   const desc=[v.hook,"",...[4,3,2,1,0].map(i=>v.items[i]&&v.items[i].name?`#${i+1} ${v.items[i].name}`:"").filter(Boolean),...(cred.length?["","Credits:",...cred]:[]),"","#shorts #funny #top5"].join("\n").replace(/[<>]/g,"").slice(0,4900);
@@ -540,11 +540,13 @@ async function ytUpload(id,file){
   const res=await new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open("PUT",loc);x.setRequestHeader("Content-Type",file.type||"video/*");
    x.upload.onprogress=e=>{if(e.lengthComputable){const pc=Math.round(e.loaded/e.total*100);st(`Uploading to YouTube… ${pc}%<progress max="100" value="${pc}"></progress>`)}};
    x.onload=()=>x.status<300?ok(JSON.parse(x.responseText)):no(new Error("Upload failed ("+x.status+")"));x.onerror=()=>no(new Error("Upload interrupted"));x.send(file)});
-  v.yt={id:res.id,uploadedAt:new Date().toISOString(),...(future?{publishAt:when.toISOString()}:{})};
-  if((v.stage|0)<3)v.stage=3;
+  const rs=res.status||{},gotPub=rs.privacyStatus==="public",gotSched=!!rs.publishAt,locked=future?!gotSched:!gotPub;
+  v.yt={id:res.id,uploadedAt:new Date().toISOString(),...(future&&gotSched?{publishAt:rs.publishAt}:{}),...(locked?{locked:true}:{})};
+  if(!future&&gotPub){v.stage=4;v.postedAt=v.postedAt||new Date().toISOString()}else if((v.stage|0)<3)v.stage=3;
   saveVideo(id,true);render();if(curEd===id)renderYT();
-  st(future?"Uploaded and scheduled. Check it in YouTube Studio: if it shows as locked private, set the schedule there (see Analytics tab tips).":"Uploaded.");
-  toast("Uploaded to YouTube");localNote("Uploaded to YouTube",`"${title}" is up${future?" and scheduled for "+hh(istHour(when)):""}.`);
+  const lockMsg=`Uploaded, but YouTube kept it <b>private</b>. Until the free YouTube API audit is approved, YouTube locks videos uploaded from apps. Open it in <a href="https://studio.youtube.com/video/${esc(res.id)}/edit" target="_blank" rel="noopener">YouTube Studio</a> and ${future?"set the schedule":"set it to Public"} there.`;
+  st(locked?lockMsg:future?`Uploaded. It goes live by itself at ${hh(istHour(when))}.`:"Uploaded and live now: its time had already passed.");
+  toast(locked?"Uploaded, but kept private":future?"Uploaded and scheduled":"Uploaded and live");localNote("Uploaded to YouTube",`"${title}" ${locked?"is up but private (needs Studio)":future?"goes live at "+hh(istHour(when)):"is live now"}.`);
  }catch(e){st("Upload stopped: "+esc(e.message));toast("YouTube upload stopped")}
  ytBusy=false;
 }
@@ -590,7 +592,7 @@ async function loadStats(){
   const want=[...new Set([...ids.map(x=>x[1]),...all])];
   for(let i=0;i<want.length;i+=50){const chunk=want.slice(i,i+50).map(x=>[0,x]);try{const r=await gget("https://www.googleapis.com/youtube/v3/videos?part=statistics,status,snippet,contentDetails&id="+chunk.map(x=>x[1]).join(","),t);for(const it of r.items||[])vids[it.id]=it}catch(e){}}
   for(let i=0;i<want.length;i+=200){try{const r=await gget(`https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=2015-01-01&endDate=${e0}&metrics=views,averageViewPercentage,averageViewDuration,shares,subscribersGained&dimensions=video&filters=video==${want.slice(i,i+200).join(",")}`,t);for(const row of r.rows||[])per[row[0]]={avgPct:row[2],avgDur:row[3],shares:row[4],subs:row[5]}}catch(e){}}
-  for(const [slot,yid] of ids){const it=vids[yid];const v=V[slot];if(it&&it.status&&it.status.privacyStatus==="public"&&(v.stage|0)<4){v.stage=4;v.postedAt=v.postedAt||it.snippet.publishedAt;saveVideo(slot,true)}}
+  for(const [slot,yid] of ids){const it=vids[yid];const v=V[slot];if(it&&it.status&&(it.status.privacyStatus==="public"||it.status.publishAt)&&v.yt&&v.yt.locked){v.yt.locked=false;saveVideo(slot,true)}if(it&&it.status&&it.status.privacyStatus==="public"&&(v.stage|0)<4){v.stage=4;v.postedAt=v.postedAt||it.snippet.publishedAt;saveVideo(slot,true)}}
   A.data={c:ch&&ch.items&&ch.items[0],tot:rows2obj(tot),daily,traffic,country,device,demo,ids,vids,per,all:all.length?all:ids.map(x=>x[1]),at:new Date(),range:[s0,e0]};A.avg=chanAvg(A.data);A.goal=goalData(sh90,all90);render();
  }catch(e){A.err=e.message}
  A.busy=false;renderStats();
