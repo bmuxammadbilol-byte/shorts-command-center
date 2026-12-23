@@ -28,15 +28,17 @@ async function vapid() {
 }
 
 const DAYS = 40; // 23 Dec 2026 to 31 Jan 2027
-const EXTRA: Record<number, number> = { 10: 14, 20: 16, 30: 18 }; // 4th Short on these days, Istanbul hour
-const slotsOf = (d: number) => EXTRA[d] ? [1, 2, 3, 4] : [1, 2, 3];
+// Day 1: 3 Shorts on Your Dude Ranks. From Day 2: 4 a day, slots 1 and 3 Ranks, 2 and 4 Reacts (v.channel overrides).
+const slotsOf = (d: number) => d === 1 ? [1, 2, 3] : [1, 2, 3, 4];
+const CH: Record<string, string> = { ranks: "Ranks", reacts: "Reacts" };
+const chOf = (v: any, d: number, s: number) => CH[v?.channel] ? v.channel : (d === 1 || s % 2 ? "ranks" : "reacts");
 const TZ = 3; // Istanbul, UTC+3
 const STAGES = ["Idea", "Script", "Clips", "Edited", "Posted"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const sid = (d: number, s: number) => `d${pad(d)}-${s}`;
 const hhmm = (t: number) => { const x = new Date(t + TZ * 36e5); return `${pad(x.getUTCHours())}:${pad(x.getUTCMinutes())}`; };
 function sched(day: number, slot: number, st: any) {
-  const h = slot === 4 && EXTRA[day] ? EXTRA[day] : ((((+st.start || 0) + day * (+st.shift || 0) + (slot - 1) * 8) % 24) + 24) % 24;
+  const h = ((((+st.start || 0) + day * (+st.shift || 0) + (slot - 1) * (day === 1 ? 8 : 6)) % 24) + 24) % 24;
   return Date.UTC(2026, 11, 22 + day, h - TZ, 0, 0);
 }
 const dayStart = (day: number) => Date.UTC(2026, 11, 22 + day, -TZ, 0, 0); // 00:00 Istanbul
@@ -74,22 +76,23 @@ function plan(rows: { id: string; data: any }[], now: number): Msg[] {
     for (const s of slotsOf(d)) {
       const id = sid(d, s), v = V[id];
       const t = v?.publishAt ? Date.parse(v.publishAt) : sched(d, s, st);
+      const ch = CH[chOf(v, d, s)];
       const name = v?.title || v?.topic || `Day ${d}, Short ${s}`;
       const stage = v && (v.topic || v.title) ? (v.stage | 0) : -1;
       const done = stage === 4 || !!v?.yt?.id, ready = stage === 3 || !!v?.final;
       if (done) continue;
       if (quiet(t)) {
         const eve = istMidnight(t) - 2 * 36e5;
-        (nights[eve] = nights[eve] || []).push(`${hhmm(t)} ${ready ? `"${name}"` : `${name} (not finished yet)`}`);
+        (nights[eve] = nights[eve] || []).push(`${hhmm(t)} ${ch}: ${ready ? `"${name}"` : `${name} (not finished yet)`}`);
         continue;
       }
       if (due(t - 60 * 60e3) && !ready) {
         const body = stage < 0 ? `${name} posts at ${hhmm(t)} and isn't planned yet.`
           : `"${name}" posts at ${hhmm(t)} and is still at ${STAGES[stage]}. Time to finish it!`;
-        out.push({ key: `rem:${id}`, title: "1 hour to go", body, url: `./#post=${id}`, tag: `rem-${id}` });
+        out.push({ key: `rem:${id}`, title: `1 hour to go (${ch})`, body, url: `./#post=${id}`, tag: `rem-${id}` });
       }
       if (due(t)) {
-        out.push({ key: `post:${id}`, title: "Time to post", tag: `post-${id}`, url: `./#post=${id}`,
+        out.push({ key: `post:${id}`, title: `Time to post on Your Dude ${ch}`, tag: `post-${id}`, url: `./#post=${id}`,
           body: ready ? `"${name}" is due now. Tap for the video, title and description, then post it in the YouTube app.`
             : `${name} was due at ${hhmm(t)} but isn't finished. Tap to open it.` });
       }

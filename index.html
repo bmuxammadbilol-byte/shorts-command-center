@@ -124,6 +124,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}
 .tt{display:inline-block;font-size:11px;font-weight:700;line-height:1;padding:3px 6px;border-radius:6px;background:color-mix(in srgb,var(--tc) 22%,transparent);color:var(--ink);border:1px solid var(--tc);white-space:nowrap}
 .chip .tt{margin-top:3px}
+.tt.ch{margin-right:4px;color:#fff;background:var(--tc);border-color:var(--tc)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
 .kpi b{display:block;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:32px;line-height:1.1}
@@ -155,11 +156,11 @@ a.btn{color:var(--ink)}
 <header>
  <div class="wrap">
   <div class="top">
-   <div><h1 class="big">Shorts</h1><div class="sub">123 ranking Shorts · 3 a day · 23 Dec to 31 Jan</div></div>
+   <div><h1 class="big">Shorts</h1><div class="sub">159 Shorts · 4 a day on 2 channels · 23 Dec to 31 Jan</div></div>
    <button class="btn out hidden" id="signOut">Sign out</button>
   </div>
   <div class="stats">
-   <div class="stat"><b id="sPosted">0/123</b><span>Shorts posted</span></div>
+   <div class="stat"><b id="sPosted">0/159</b><span>Shorts posted</span><span id="sCh" style="display:block;font-size:11px;opacity:.85"></span></div>
    <div class="stat"><b id="sStreak">0</b><span id="sStreakL">day streak</span></div>
    <div class="stat"><b id="sReady">0</b><span>ready ahead</span></div>
   </div>
@@ -184,7 +185,7 @@ a.btn{color:var(--ink)}
  </form>
  <section id="v-today"></section>
  <section id="v-calendar" class="hidden">
-  <h2 class="big">40 days, 123 Shorts</h2>
+  <h2 class="big">40 days, 159 Shorts</h2>
   <p class="lead">Tap any slot to plan or update that Short.</p>
   <div class="days" id="days"></div>
   <div class="vc" style="margin-top:16px" id="timesBox">
@@ -216,10 +217,12 @@ a.btn{color:var(--ink)}
 const STAGES=["Idea","Script","Clips","Edited","Posted"];
 const SC=["var(--s0)","var(--s1)","var(--s2)","var(--s3)","var(--s4)"];
 const LONG=["Idea picked","Script & list written","Clips gathered","Edited","Posted"];
-const DAYS=40,PER=3,TOTAL=123;
-// 3 extra Shorts (from the skipped 22 Dec) as a 4th slot on these days: hour (Istanbul) and type
-const EXTRA={10:{h:14,t:"animal"},20:{h:16,t:"life"},30:{h:18,t:"theme"}};
-const slotsOf=d=>EXTRA[d]?[1,2,3,4]:[1,2,3];
+const DAYS=40,TOTAL=159; // Day 1: 3 Shorts on Ranks; from Day 2 (24 Dec): 4 a day, 2 per channel
+const slotsOf=d=>d===1?[1,2,3]:[1,2,3,4];
+const CHANNELS={ranks:{n:"Your Dude Ranks",sh:"Ranks",c:"#ff0033"},reacts:{n:"Your Dude Reacts",sh:"Reacts",c:"#2fa8ff"}};
+// Slots 1 and 3 = Ranks, 2 and 4 = Reacts. A Short saved before the split keeps its channel in v.channel.
+function chOf(d,s){const v=V[sid(d,s)];if(v&&CHANNELS[v.channel])return v.channel;return d===1||s%2?"ranks":"reacts"}
+const chTag=(d,s,long)=>{const c=CHANNELS[chOf(d,s)];return `<span class="tt ch" style="--tc:${c.c}">${long?c.n:c.sh}</span>`};
 const START=new Date(2026,11,23);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -238,7 +241,7 @@ function stageOf(v){return v&&(v.topic||v.title)?(v.stage|0):-1}
 const chains={},timers={};
 function persist(col,id,data){
  if(!db){toast("Not saved: storage isn't connected");return Promise.resolve(false)}
- chains[col+id]=(chains[col+id]||Promise.resolve()).then(()=>data===null?db.del(id):db.set(id,data)).catch(e=>{toast(e&&e.code==="quota_exceeded"?"Storage is full":"Couldn't save, try again");});
+ chains[col+id]=(chains[col+id]||Promise.resolve()).then(()=>data===null?db.del(id):db.set(id,data)).catch(e=>{toast(e&&e.code==="quota_exceeded"?"Storage is full":"Couldn't save, try again");return false});
  return chains[col+id];
 }
 function saveVideo(id,now){
@@ -254,17 +257,17 @@ function ensure(id){
 
 // ---------- stats ----------
 function stats(){
- const cnt=[0,0,0,0,0];let posted=0;
- for(let d=1;d<=DAYS;d++)for(const s of slotsOf(d)){const st=stageOf(vid(sid(d,s)));if(st>=0)cnt[st]++;if(st===4)posted++}
+ const cnt=[0,0,0,0,0];let posted=0;const byCh={ranks:0,reacts:0};
+ for(let d=1;d<=DAYS;d++)for(const s of slotsOf(d)){const st=stageOf(vid(sid(d,s)));if(st>=0)cnt[st]++;if(st===4){posted++;byCh[chOf(d,s)]++}}
  const dayDone=d=>slotsOf(d).every(s=>stageOf(vid(sid(d,s)))===4);
  let t=Math.min(todayIdx(),DAYS),streak=0;
  if(t>=1){let d=dayDone(t)?t:t-1;while(d>=1&&dayDone(d)){streak++;d--}}
  const ready=cnt[3];
- return{cnt,posted,streak,ready,dayDone};
+ return{cnt,posted,streak,ready,dayDone,byCh};
 }
 function renderHead(){
  const s=stats();
- $("sPosted").textContent=s.posted+"/"+TOTAL;
+ $("sPosted").textContent=s.posted+"/"+TOTAL;if($("sCh"))$("sCh").textContent=`Ranks ${s.byCh.ranks} · Reacts ${s.byCh.reacts} posted`;
  $("sStreak").textContent=s.streak;
  $("sStreakL").textContent=s.streak===1?"day streak":"day streak";
  $("sReady").textContent=s.ready;
@@ -277,12 +280,12 @@ function renderHead(){
 // ---------- video types (3 a day, order rotates daily) ----------
 const TYPES={animal:{n:"Funny animals",sh:"Animals",c:"#ff9f1c"},life:{n:"Everyday fails",sh:"Everyday",c:"#2ec4b6"},theme:{n:"Themed fails",sh:"Themed",c:"#9b5de5"}};
 const TORDER=["animal","life","theme"]; // Day 1: animals, everyday, themed; then shifts by one slot each day
-function typeOf(d,s){if(s===4&&EXTRA[d])return EXTRA[d].t;return TORDER[((s-1)+(d-1))%3]}
-const tTag=(d,s,long)=>{const t=TYPES[typeOf(d,s)];return `<span class="tt" style="--tc:${t.c}">${long?t.n:t.sh}</span>`};
+function typeOf(d,s){return TORDER[((s-1)+(d-1))%3]}
+const tTag=(d,s,long)=>{const t=TYPES[typeOf(d,s)];return chTag(d,s,long)+`<span class="tt" style="--tc:${t.c}">${long?t.n:t.sh}</span>`};
 // ---------- today ----------
 function card(d,s){
  const id=sid(d,s),v=vid(id),st=stageOf(v);
- if(st<0)return `<div class="vc"><div class="hd"><span class="no">Short ${s} · posts at ${timeLabel(d,s)}</span>${tTag(d,s,1)}</div><div class="empty">Upload: <b>${TYPES[typeOf(d,s)].n}</b><div class="row" style="justify-content:center;margin-top:10px"><button class="btn p" data-open="${id}">Plan this Short</button></div></div></div>`;
+ if(st<0)return `<div class="vc"><div class="hd"><span class="no">Short ${s} · posts at ${timeLabel(d,s)}</span>${tTag(d,s,1)}</div><div class="empty">Upload: <b>${TYPES[typeOf(d,s)].n}</b> on <b>${CHANNELS[chOf(d,s)].n}</b><div class="row" style="justify-content:center;margin-top:10px"><button class="btn p" data-open="${id}">Plan this Short</button></div></div></div>`;
  const next=st<4?`<button class="btn ${st===3?"g":"p"}" data-adv="${id}">${st===3?"Mark posted":"Next: "+STAGES[st+1]}</button>`:`<span class="pill" style="--c:var(--s4)"><i></i>Posted. Nice work.</span>`;
  return `<div class="vc" style="--c:${SC[st]}"><div class="hd"><span class="no">Short ${s} · ${timeLabel(d,s)} · ${esc(LONG[st])}</span>${tTag(d,s,1)}</div>
  <h3>${esc(v.title||v.topic)}</h3>${v.hook?`<p class="hook">“${esc(v.hook)}”</p>`:""}
@@ -325,7 +328,7 @@ function openEd(id){
  curEd=id;const v=ensure(id),d=v.day,st=stageOf(v)<0?0:v.stage|0;
  $("edT").textContent=`Day ${d} · Short ${v.slot} · ${fmt(dateOf(d))} · ${timeLabel(d,v.slot)}`;$("edS").textContent="";
  $("edB").innerHTML=`<div class="steps" id="edSt">${STAGES.map((n,i)=>`<button type="button" data-es="${i}" class="${i<=st?"on":""}" style="--c:${SC[st]}">${n}</button>`).join("")}</div>
- <div style="font-size:15px">Video type: ${tTag(v.day,v.slot,1)}</div>
+ <div style="font-size:15px">Channel and type: ${tTag(v.day,v.slot,1)}</div>
  <label>Ranking topic<input id="fTopic" maxlength="140" placeholder="Top 5 funniest cat fails"></label>
  <label>Title (what viewers see)<input id="fTitle" maxlength="100" placeholder="Top 5 cat fails that broke the internet"></label>
  <label>Hook line (first 2 seconds)<input id="fHook" maxlength="160" placeholder="Number 1 had me crying laughing"></label>
@@ -502,7 +505,8 @@ async function startUpload(id,files){
 const SETTINGS=()=>Object.assign({start:0,shift:1},V.settings||{});
 const TZ_OFF=3; // Istanbul is UTC+3 all year
 // Day 1 (23 Dec) = 01:00, 09:00, 17:00 with defaults; +shift each day
-function slotHour(day,slot){if(slot===4&&EXTRA[day])return EXTRA[day].h;const s=SETTINGS();return (((+s.start||0)+(day*(+s.shift||0))+(slot-1)*8)%24+24)%24}
+// Day 1: 8 h apart (01, 09, 17). From Day 2: 6 h apart (Day 2 = 02, 08, 14, 20). +shift each day.
+function slotHour(day,slot){const s=SETTINGS();return (((+s.start||0)+(day*(+s.shift||0))+(slot-1)*(day===1?8:6))%24+24)%24}
 function schedFor(day,slot){const h=slotHour(day,slot);return new Date(Date.UTC(2026,11,22+day,h-TZ_OFF,0,0))}
 const istHour=d=>(d.getUTCHours()+TZ_OFF)%24;
 const hh=h=>pad(h)+":00";
@@ -769,7 +773,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
 });
 // default times
 function renderTimes(){const s=SETTINGS();if($("sStart")&&document.activeElement!==$("sStart"))$("sStart").value=s.start;if($("sShift")&&document.activeElement!==$("sShift"))$("sShift").value=s.shift;
- if($("sPreview"))$("sPreview").textContent=[1,2,3].map(d=>`Day ${d}: ${[1,2,3].map(x=>hh(slotHour(d,x))).join(", ")}`).join(" · ")}
+ if($("sPreview"))$("sPreview").textContent=[1,2,3].map(d=>`Day ${d}: ${slotsOf(d).map(x=>hh(slotHour(d,x))+" "+CHANNELS[chOf(d,x)].sh).join(", ")}`).join(" · ")}
 document.addEventListener("toggle",e=>{if(e.target.id==="stMore")A.more=e.target.open},true);
 document.addEventListener("change",e=>{const k={sStart:"start",sShift:"shift"}[e.target.id];if(!k)return;const n=Math.max(0,Math.min(23,parseInt(e.target.value,10)||0));const s=SETTINGS();s[k]=n;V.settings=s;persist("videos","settings",JSON.parse(JSON.stringify(s)));render()});
 
@@ -866,6 +870,21 @@ function boom(){
 // ---------- data ----------
 route();render();
 const loadT=setTimeout(()=>{if(!loaded){$("status").textContent="Can't reach your saved data yet. Changes may not save until it connects.";$("status").hidden=false}},10000);
+// One-time move to the 2-channel layout (24 Dec). Old Day 2+ Shorts were all for Your Dude Ranks:
+// they go to that day's Ranks slots (1, 3) in time order, then to slots 2 and 4 keeping channel "ranks".
+function migrate2(){
+ if(!db||(V.settings&&V.settings.layout>=2))return;
+ const has=v=>v&&(v.topic||v.title||v.hook||(v.clips&&v.clips.length)||v.final||v.yt||(v.items||[]).some(x=>x&&x.name));
+ for(let d=2;d<=DAYS;d++){
+  const old=[1,2,3,4].map(s=>[s,V[sid(d,s)]]).filter(([,v])=>has(v));
+  if(!old.length)continue;
+  const pref={1:[1,3,2,4],2:[3,1,4,2],3:[3,1,4,2],4:[3,1,4,2]},moved={}; // nearest Ranks time first
+  for(const [s,v] of old){const ns=pref[s].find(x=>!moved[x]);moved[ns]={...v,slot:ns,channel:"ranks",movedFrom:s}}
+  const writes=Object.keys(moved).map(ns=>{V[sid(d,+ns)]=moved[ns];return persist("videos",sid(d,+ns),JSON.parse(JSON.stringify(moved[ns])))});
+  Promise.all(writes).then(r=>{if(r.some(x=>x===false))return;for(const [s] of old)if(!moved[s]){delete V[sid(d,s)];persist("videos",sid(d,s),null)}render()}); // delete old copies only after the new ones saved
+ }
+ V.settings=Object.assign({},SETTINGS(),V.settings||{},{layout:2});persist("videos","settings",JSON.parse(JSON.stringify(V.settings)));render();
+}
 function apply(rows){ // rows: [[id,data]]
  for(const k in V)if(k!==curEd)delete V[k];
  for(const [id,x] of rows){if(id===curEd&&V[id])continue;V[id]=x}
@@ -880,7 +899,7 @@ async function useClaude(){
  db={set:(id,d)=>cdb.doc("videos/"+id).set(d),del:id=>cdb.doc("videos/"+id).delete()};
  cdb.collection("videos").onSnapshot(snap=>{
   apply(snap.docs.map(d=>[d.id,JSON.parse(JSON.stringify(d.data()))]));
-  if(!snap.metadata.fromCache){loaded=true;clearTimeout(loadT);say("")}
+  if(!snap.metadata.fromCache){loaded=true;clearTimeout(loadT);say("");migrate2()}
  },e=>{clearTimeout(loadT);say("Lost connection to your saved data. Reload to try again.")});
 }
 
@@ -895,7 +914,7 @@ async function useSupabase(){
  async function pull(){
   const {data,error}=await sb.from("videos").select("id,data");
   if(error){say("Couldn't load your sprint: "+error.message);return}
-  loaded=true;clearTimeout(loadT);say("");apply(data.map(r=>[r.id,r.data]));if(route.pend){const id=route.pend;route.pend=null;history.replaceState(null,"","#today");setTimeout(()=>openEd(id),0)}
+  loaded=true;clearTimeout(loadT);say("");apply(data.map(r=>[r.id,r.data]));migrate2();if(route.pend){const id=route.pend;route.pend=null;history.replaceState(null,"","#today");setTimeout(()=>openEd(id),0)}
  }
  async function start(user){
   if(uid===user.id)return;uid=user.id;
