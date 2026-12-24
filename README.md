@@ -1,6 +1,6 @@
 # Shorts command center
 
-A phone-friendly planner for a 40-day YouTube Shorts sprint: **159 funny Shorts on two channels (Your Dude Ranks, Your Dude Reacts): 3 on 23 Dec, then 4 a day (2 per channel), from 23 Dec 2026 to 31 Jan 2027**.
+A phone-friendly planner for a 40-day YouTube Shorts sprint: **120 funny ranking Shorts on Your Dude Ranks, 3 a day, from 23 Dec 2026 to 31 Jan 2027**.
 
 Website: https://bmuxammadbilol-byte.github.io/shorts-command-center/ (setup steps are in [SETUP.md](SETUP.md))
 
