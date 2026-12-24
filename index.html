@@ -340,7 +340,8 @@ function openEd(id){
  <div class="clips" id="clipList"></div>
  <div class="up" id="upState"></div>
  <div class="row" style="margin-top:6px"><span id="upWrap" style="display:contents"></span>
- <input id="clipUrl" type="url" placeholder="Or paste a link (Drive, YouTube, TikTok…)" style="flex:1 1 200px"><button class="btn" type="button" id="clipAdd">Add link</button></div></div>
+ <input id="clipUrl" type="url" placeholder="Or paste a link (Drive, YouTube, TikTok…)" style="flex:1 1 200px"><button class="btn" type="button" id="clipAdd">Add link</button></div>
+ <div class="row" style="margin-top:6px"><a class="btn" href="https://colab.research.google.com/github/bmuxammadbilol-byte/shorts-command-center/blob/main/tools/text_remover.ipynb" target="_blank" rel="noopener" style="text-decoration:none">🧽 Remove text from a clip</a><span style="color:var(--mute);font-size:13px">Free AI tool in Google Colab. Best on a laptop.</span></div></div>
  <div class="yt" id="chkBox"><div style="font-size:13px;font-weight:600;color:var(--mute)">Before you upload (keeps you monetizable)</div>
  ${CHECKS.map(([k,l])=>`<label style="display:flex;gap:10px;align-items:flex-start;font-weight:500"><input type="checkbox" data-chk="${k}" style="width:22px;height:22px;flex:none;margin-top:1px"> <span>${l}</span></label>`).join("")}
  </div>
